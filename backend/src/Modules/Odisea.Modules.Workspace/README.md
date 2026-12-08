@@ -86,7 +86,7 @@ The first product sold to agencies on its own (plan **Ledger**; **Workspace** in
 | Action | Agent / API key | Agency admin |
 |---|---|---|
 | Read everything; create and edit reservations; edit the schedule while nothing is paid; record a payment; upload a document; record received commission; add or edit a tour operator | yes | yes |
-| Void a payment; change the operator price or the schedule after a payment (reason required); delete a document; archive / restore a tour operator | no | yes |
+| Void a payment; change the operator price, the tour operator or the schedule after a payment (reason required); delete a document; archive / restore a tour operator | no | yes |
 
 An API key is never an agency admin. Writes need `AgencyFeature.ReservationLedger` (403 `…/feature-not-in-plan`); reads keep working after a downgrade. The agency always comes from the token: another agency's reservation, payment or document is a 404.
 
@@ -104,7 +104,19 @@ An API key is never an agency admin. Writes need `AgencyFeature.ReservationLedge
 | `GET ledger/reservations/{id}/history` | audit events, newest first |
 | `GET ledger/dashboard` | active reservations, overdue, due in 7 / 30 days, outstanding and commission per currency, the 20 most urgent open instalments |
 
-Every rejection is a ProblemDetails with a stable `code` extension (`reference_taken`, `currency_mismatch`, `admin_required`, `stale_version`, `file_type_unsupported`, …); the portal maps the code to its own wording and never shows the English detail.
+Every rejection the ledger itself raises is a ProblemDetails with a stable `code` extension (`reference_taken`, `currency_mismatch`, `admin_required`, `stale_version`, `file_type_unsupported`, …); the portal maps the code to its own wording. Rejections raised before the ledger runs carry no `code`: a missing plan is told apart by its `type` (`…/feature-not-in-plan`), and a body that does not bind (a malformed date, an unknown or numeric enum value, a missing `method` / `status`) is the framework's validation 400.
+
+### Contract import
+
+`GET ledger/import` answers `{available}`; `POST ledger/import/contract` (multipart `file`, PDF / JPEG / PNG, 10 MB) sends the document to Claude and answers a draft for the new-reservation form: operator (matched by name among the agency's own active operators), reference, holder, dates, operator price, currency, customer price, commission, schedule, and `reviewFields` naming what the reader was unsure of or what was dropped as implausible. Nothing is saved; the user reviews the form and saves it like any other reservation.
+
+| Setting (`Workspace:Ledger:Import:…`) | Default | |
+|---|---|---|
+| `ApiKey` | empty | Anthropic API key, from user-secrets / environment. Empty = the feature is off: `available` is false and a read answers 503 `import_unavailable` |
+| `Model` | `claude-opus-5-5` | |
+| `PerMinute`, `PerDay`, `Concurrent` | 5, 100, 2 | per-agency budget, kept in memory (per instance, reset on restart); over it: 429 `import_limit` |
+
+A read that fails at the provider is 502 `import_failed` (`import_busy` when the provider is rate limiting). Privacy: the whole document leaves the deployment for the provider, so it must be covered by the operator's data-processing terms before the key is set. The reader is told to return no personal data beyond the holder's name, and only content type, size and token counts are logged, never the document or the answer.
 
 ### Assumptions to confirm with the product owner
 
@@ -116,7 +128,7 @@ Every rejection is a ProblemDetails with a stable `code` extension (`reference_t
 
 ### Not included (yet)
 
-Reading a contract PDF with AI to pre-fill a reservation (needs a privacy review and a provider choice), due-date reminders (e-mail through the Notifications outbox), a read-only role, customer payments, refunds and cancellation fees as their own records, export.
+Due-date reminders (e-mail through the Notifications outbox), a read-only role, customer payments, refunds and cancellation fees as their own records, export.
 
 ## Relations
 
