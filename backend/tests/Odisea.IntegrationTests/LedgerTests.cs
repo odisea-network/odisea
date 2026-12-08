@@ -14,6 +14,7 @@ public class LedgerTests(OdiseaApiFactory factory)
 {
     private const string Reservations = "/api/v1/agency/ledger/reservations";
     private const string Operators = "/api/v1/agency/tour-operators";
+    private const string Dashboard = "/api/v1/agency/ledger/dashboard";
 
     private static async Task<T> ReadAsync<T>(HttpResponseMessage response, HttpStatusCode expected = HttpStatusCode.OK)
     {
@@ -84,6 +85,15 @@ public class LedgerTests(OdiseaApiFactory factory)
         Assert.Equal(1600m, row.Outstanding);
         Assert.Equal(200m, row.OverdueAmount);
 
+        // The deposit was due long ago, the balance is far away.
+        Assert.Single((await ReadAsync<PagedResult<LedgerReservationSummaryDto>>(await agent.GetAsync($"{Reservations}?overdueOnly=true"))).Items);
+        Assert.Empty((await ReadAsync<PagedResult<LedgerReservationSummaryDto>>(await agent.GetAsync($"{Reservations}?dueWithinDays=30"))).Items);
+        var dashboard = await ReadAsync<LedgerDashboardDto>(await agent.GetAsync(Dashboard));
+        Assert.Equal(1, dashboard.ActiveReservations);
+        Assert.Equal(1, dashboard.OverdueReservations);
+        Assert.Equal(new LedgerCurrencyTotalsDto("EUR", 1600m, 200m, 0m, 0m, 140m, 0m), Assert.Single(dashboard.Totals));
+        Assert.Equal(200m, Assert.Single(dashboard.NeedsAction).RemainingAmount);
+
         // A stale version is refused; the current one goes through.
         var stale = new ChangeLedgerStatusRequest(created.Version, LedgerReservationStatus.Completed, null);
         await ShouldBeCodedAsync(await agent.PostAsJsonAsync($"{Reservations}/{created.Id}/status", stale, Json.Options),
@@ -137,6 +147,7 @@ public class LedgerTests(OdiseaApiFactory factory)
             HttpStatusCode.UnprocessableEntity, "operator_unknown");
 
         Assert.Empty((await ReadAsync<PagedResult<LedgerReservationSummaryDto>>(await stranger.GetAsync(Reservations))).Items);
+        Assert.Empty((await ReadAsync<LedgerDashboardDto>(await stranger.GetAsync(Dashboard))).Totals);
         Assert.Empty(await ReadAsync<List<TourOperatorDto>>(await stranger.GetAsync($"{Operators}?includeArchived=true")));
     }
 
@@ -153,6 +164,9 @@ public class LedgerTests(OdiseaApiFactory factory)
         await (await factory.ClientAs(TestIdentity.Admin).GetAsync(Reservations)).ShouldBeAsync(HttpStatusCode.Forbidden);
         await (await factory.AnonymousClient().GetAsync(Reservations)).ShouldBeAsync(HttpStatusCode.Unauthorized);
         await (await factory.AnonymousClient().GetAsync(Operators)).ShouldBeAsync(HttpStatusCode.Unauthorized);
+        await (await core.GetAsync(Dashboard)).ShouldBeAsync(HttpStatusCode.OK);
+        await (await factory.ClientAs(TestIdentity.Admin).GetAsync(Dashboard)).ShouldBeAsync(HttpStatusCode.Forbidden);
+        await (await factory.AnonymousClient().GetAsync(Dashboard)).ShouldBeAsync(HttpStatusCode.Unauthorized);
     }
 
     private static MultipartFormDataContent FileForm(byte[] bytes, string name, string claimedType, string? type = "Invoice")
@@ -213,5 +227,33 @@ public class LedgerTests(OdiseaApiFactory factory)
         var history = await ReadAsync<List<LedgerAuditEventDto>>(await agent.GetAsync($"{Reservations}/{created.Id}/history"));
         Assert.Equal(["DocumentDeleted", "DocumentUploaded", "Created"], history.Select(e => e.Action));
         Assert.Equal("invoice 12.pdf", history[0].Changes.GetProperty("fileName").GetProperty("to").GetString());
+    }
+
+    [Fact]
+    public async Task Contract_reading_is_off_without_a_key_and_never_reached_by_callers_outside_the_ledger()
+    {
+        const string import = "/api/v1/agency/ledger/import";
+        var pdf = "%PDF-1.7 1 0 obj <<>> endobj %%EOF"u8.ToArray();
+        var (agent, _) = await factory.ClientForNewAgencyUserAsync(AgencyPlan.Ledger, AgencyUserRole.Agent);
+        var (core, _) = await factory.ClientForNewAgencyUserAsync(AgencyPlan.Core, AgencyUserRole.AgencyAdmin);
+
+        Assert.False((await ReadAsync<LedgerImportStatusDto>(await agent.GetAsync(import))).Available);
+        await ShouldBeCodedAsync(await agent.PostAsync($"{import}/contract", FileForm(pdf, "contract.pdf", "application/pdf", type: null)),
+            HttpStatusCode.ServiceUnavailable, "import_unavailable");
+        await ShouldBeCodedAsync(
+            await agent.PostAsync($"{import}/contract", FileForm("<html></html>"u8.ToArray(), "contract.pdf", "application/pdf", type: null)),
+            HttpStatusCode.UnprocessableEntity, "file_type_unsupported");
+        await ShouldBeCodedAsync(await agent.PostAsync($"{import}/contract", new MultipartFormDataContent { { new StringContent("x"), "note" } }),
+            HttpStatusCode.UnprocessableEntity, "file_required");
+
+        var refused = await core.PostAsync($"{import}/contract", FileForm(pdf, "contract.pdf", "application/pdf", type: null));
+        await refused.ShouldBeAsync(HttpStatusCode.Forbidden);
+        Assert.Contains("feature-not-in-plan", await refused.Content.ReadAsStringAsync());
+
+        await (await core.GetAsync(import)).ShouldBeAsync(HttpStatusCode.Forbidden);
+        await (await factory.ClientAs(TestIdentity.Admin).GetAsync(import)).ShouldBeAsync(HttpStatusCode.Forbidden);
+        await (await factory.AnonymousClient().GetAsync(import)).ShouldBeAsync(HttpStatusCode.Unauthorized);
+        await (await factory.AnonymousClient().PostAsync($"{import}/contract", FileForm(pdf, "contract.pdf", "application/pdf", type: null)))
+            .ShouldBeAsync(HttpStatusCode.Unauthorized);
     }
 }
