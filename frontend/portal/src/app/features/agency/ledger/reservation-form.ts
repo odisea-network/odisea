@@ -2,11 +2,11 @@ import { Component, computed, effect, inject, input, resource, signal } from '@a
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
-  CommissionBase, CommissionRequest, CommissionType, LedgerReservationDto, LedgerReservationStatus,
+  CommissionBase, CommissionRequest, CommissionType, LedgerContractDraftDto, LedgerReservationDto, LedgerReservationStatus,
   SaveLedgerReservationRequest,
 } from '../../../core/api.types';
 import { AuthService } from '../../../core/auth.service';
-import { t } from '../../../core/i18n/i18n';
+import { MessageKey, t } from '../../../core/i18n/i18n';
 import { localizedProblem, problemCode } from '../../../core/problem';
 import { MoneyPipe } from '../../../shared/pipes/money.pipe';
 import { TPipe } from '../../../shared/pipes/t.pipe';
@@ -15,10 +15,12 @@ import {
   ToastService,
 } from '../../../shared/ui';
 import { LedgerApi } from './ledger-api';
-import { CURRENCIES, ScheduleRow, isoToday, previewCommission, scheduleValid, toInstallments } from './ledger.model';
+import {
+  CURRENCIES, ScheduleRow, isoToday, previewCommission, scheduleValid, toInstallments,
+} from './ledger.model';
 import { LedgerScheduleEditor } from './schedule-editor';
 
-interface FormModel {
+export interface FormModel {
   operatorId: string;
   reference: string;
   holderName: string;
@@ -37,7 +39,7 @@ interface FormModel {
   reason: string;
 }
 
-function emptyForm(): FormModel {
+export function emptyForm(): FormModel {
   return {
     operatorId: '', reference: '', holderName: '', bookedOn: isoToday(), travelStart: '', travelEnd: '',
     operatorTotal: null, currency: 'EUR', customerSale: null, status: 'Confirmed', notes: '',
@@ -66,6 +68,75 @@ export function commissionOf(form: FormModel): CommissionRequest | null {
   return form.commissionType === 'Fixed'
     ? { type: 'Fixed', rate: null, base: 'Manual', amount: form.commissionAmount }
     : { type: 'Percent', rate: form.commissionRate, base: form.commissionBase, amount: null };
+}
+
+/** The draft's field names; anything else in `reviewFields` is ignored. */
+export const DRAFT_FIELDS = [
+  'operatorName', 'reference', 'holderName', 'bookedOn', 'travelStart', 'travelEnd', 'operatorTotal', 'currency',
+  'customerSaleAmount', 'commission', 'installments',
+] as const;
+export type DraftField = typeof DRAFT_FIELDS[number];
+
+export interface AppliedDraft {
+  form: FormModel;
+  rows: ScheduleRow[];
+  /** Fields to look at again: the reader's doubts plus what the form could not take as it was. */
+  review: DraftField[];
+  /** Nothing usable was found in the document. */
+  empty: boolean;
+  /** The document's currency when the form does not offer it; its amounts are then left out. */
+  unsupportedCurrency: string | null;
+}
+
+/**
+ * Lays a contract draft over the form. A value the document did not give leaves what the user
+ * already typed; the schedule is replaced only when the document has one.
+ */
+export function applyDraft(current: FormModel, rows: ScheduleRow[], draft: LedgerContractDraftDto): AppliedDraft {
+  const review = new Set<DraftField>(DRAFT_FIELDS.filter(f => draft.reviewFields.includes(f)));
+  // Amounts in a currency the form cannot record would be saved under the wrong one: they are not taken over.
+  const foreign = draft.currency !== null && !(CURRENCIES as readonly string[]).includes(draft.currency);
+  const form: FormModel = {
+    ...current,
+    operatorId: draft.tourOperatorId ?? current.operatorId,
+    reference: draft.reference ?? current.reference,
+    holderName: draft.holderName ?? current.holderName,
+    bookedOn: draft.bookedOn ?? current.bookedOn,
+    travelStart: draft.travelStart ?? current.travelStart,
+    travelEnd: draft.travelEnd ?? current.travelEnd,
+    operatorTotal: foreign ? current.operatorTotal : draft.operatorTotal ?? current.operatorTotal,
+    customerSale: foreign ? current.customerSale : draft.customerSaleAmount ?? current.customerSale,
+  };
+  if (foreign) {
+    review.add('currency');
+    review.add('operatorTotal');
+    if (draft.installments.length > 0) review.add('installments');
+  } else if (draft.currency !== null) {
+    form.currency = draft.currency;
+  }
+  if (draft.operatorName !== null && draft.tourOperatorId === null) review.add('operatorName');
+
+  const c = foreign && draft.commission?.type === 'Fixed' ? null : draft.commission;
+  if (draft.commission !== null && c === null) review.add('commission');
+  if (c !== null) {
+    form.commissionType = c.type;
+    form.commissionRate = c.type === 'Percent' ? c.rate : null;
+    form.commissionBase = c.base === 'CustomerSale' ? 'CustomerSale' : 'OperatorTotal';
+    form.commissionAmount = c.type === 'Fixed' ? c.amount : null;
+  }
+
+  const empty = draft.operatorName === null && draft.reference === null && draft.holderName === null
+    && draft.bookedOn === null && draft.travelStart === null && draft.travelEnd === null && draft.operatorTotal === null
+    && draft.customerSaleAmount === null && draft.commission === null && draft.installments.length === 0;
+  return {
+    form,
+    rows: draft.installments.length > 0 && !foreign
+      ? draft.installments.map(i => ({ label: i.label, amount: i.amount, dueDate: i.dueDate }))
+      : rows,
+    review: DRAFT_FIELDS.filter(f => review.has(f)),
+    empty,
+    unsupportedCurrency: foreign ? draft.currency : null,
+  };
 }
 
 /** Create or edit one ledger reservation. The schedule is entered here on create and edited on the reservation page later. */
@@ -102,6 +173,18 @@ export class LedgerReservationForm {
     params: () => this.id(),
     loader: ({ params }) => this.api.get(params),
   });
+
+  /** Only asked for a new reservation; a failed check simply leaves the action hidden. */
+  protected readonly importAvailable = resource({
+    params: () => (this.id() === undefined ? true : undefined),
+    loader: () => this.api.importAvailable().catch(() => false),
+  });
+  protected readonly reading = signal(false);
+  protected readonly importError = signal<string | null>(null);
+  protected readonly importNote = signal<string | null>(null);
+  protected readonly review = signal<DraftField[]>([]);
+  protected readonly contract = signal<File | null>(null);
+  protected attachContract = true;
 
   protected readonly operatorSheet = signal(false);
   protected operatorName = '';
@@ -158,6 +241,55 @@ export class LedgerReservationForm {
     return existing ? t('ledger.form.editTitle', { reference: existing.reference }) : t('ledger.form.newTitle');
   }
 
+  /** The hint under a field the reader was unsure about; otherwise the field's usual hint. */
+  protected hintFor(field: DraftField, usual: string | null = null): string | null {
+    return this.review().includes(field) ? t('ledger.import.check') : usual;
+  }
+
+  protected reviewText(): string {
+    return this.review().map(f => t(`ledger.import.field.${f}` as MessageKey)).join(', ');
+  }
+
+  protected async readContract(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    this.reading.set(true);
+    this.importError.set(null);
+    this.importNote.set(null);
+    // A new reading starts clean: the previous file must not be attached on the quiet if this one fails.
+    this.contract.set(null);
+    this.review.set([]);
+    try {
+      const draft = await this.api.readContract(file);
+      const applied = applyDraft(this.form, this.rows(), draft);
+      if (applied.empty) {
+        this.importError.set(t('ledger.import.nothing', { file: file.name }));
+        return;
+      }
+      this.form = applied.form;
+      this.rows.set(applied.rows);
+      this.review.set(applied.review);
+      this.contract.set(file);
+      this.importNote.set(t('ledger.import.done', { file: file.name }));
+      if (applied.unsupportedCurrency !== null) {
+        this.importError.set(t('ledger.import.currency', { currency: applied.unsupportedCurrency }));
+      }
+      if (draft.operatorName !== null && draft.tourOperatorId === null) {
+        // One click to add the operator the document names; nothing is created without it.
+        this.operatorName = draft.operatorName;
+        this.operatorError.set(t('ledger.import.operatorUnknown', { name: draft.operatorName }));
+        this.operatorSheet.set(true);
+      }
+    } catch (err) {
+      this.importError.set(localizedProblem(err));
+    } finally {
+      this.reading.set(false);
+    }
+  }
+
   protected async addOperator(): Promise<void> {
     this.operatorError.set(null);
     try {
@@ -168,12 +300,14 @@ export class LedgerReservationForm {
       this.form.operatorId = created.id;
       this.operatorName = '';
       this.operatorSheet.set(false);
+      this.review.update(list => list.filter(f => f !== 'operatorName'));
     } catch (err) {
       this.operatorError.set(localizedProblem(err));
     }
   }
 
   protected async submit(): Promise<void> {
+    if (this.reading()) return;
     if (!this.valid) {
       this.error.set(t('ledger.form.missing'));
       return;
@@ -200,7 +334,13 @@ export class LedgerReservationForm {
       const saved = existing
         ? await this.api.update(existing.id, { ...request, version: existing.version, reason: f.reason.trim() || null })
         : await this.api.create({ ...request, status: f.status, installments: toInstallments(this.rows()) });
-      this.toasts.show(t('ledger.form.saved', { reference: saved.reference }));
+      let attached = true;
+      const contract = this.contract();
+      if (!existing && contract && this.attachContract) {
+        // The reservation is saved either way; a failed attachment is reported, not rolled back.
+        attached = await this.api.uploadDocument(saved.id, contract, 'OperatorContract').then(() => true, () => false);
+      }
+      this.toasts.show(attached ? t('ledger.form.saved', { reference: saved.reference }) : t('ledger.import.attachFailed'));
       await this.router.navigate(['/agency/ledger/reservations', saved.id]);
     } catch (err) {
       this.error.set(localizedProblem(err));

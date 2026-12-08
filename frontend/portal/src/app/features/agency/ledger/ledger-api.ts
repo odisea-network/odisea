@@ -2,7 +2,8 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
-  CreateLedgerReservationRequest, InstallmentRequest, LedgerAuditEventDto, LedgerDashboardDto, LedgerDocumentDto,
+  CreateLedgerReservationRequest, InstallmentRequest, LedgerAuditEventDto, LedgerContractDraftDto, LedgerDashboardDto,
+  LedgerDocumentDto,
   LedgerDocumentType, LedgerReservationDto, LedgerReservationStatus, LedgerReservationSummaryDto, PagedResult,
   RecordLedgerPaymentRequest, SaveTourOperatorRequest, TourOperatorDto, UpdateLedgerReservationRequest,
 } from '../../../core/api.types';
@@ -100,6 +101,19 @@ export class LedgerApi {
 
   deleteDocument(id: string, documentId: string): Promise<void> {
     return firstValueFrom(this.http.delete<void>(`${RESERVATIONS}/${id}/documents/${documentId}`));
+  }
+
+  /** False where the deployment has no contract reader; the form then hides the action. */
+  async importAvailable(): Promise<boolean> {
+    const status = await firstValueFrom(this.http.get<{ available: boolean }>('/api/v1/agency/ledger/import'));
+    return status.available;
+  }
+
+  /** Reads a contract into a draft for the new-reservation form. Saves nothing. */
+  readContract(file: File): Promise<LedgerContractDraftDto> {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    return firstValueFrom(this.http.post<LedgerContractDraftDto>('/api/v1/agency/ledger/import/contract', form));
   }
 
   operators(includeArchived = false): Promise<TourOperatorDto[]> {
