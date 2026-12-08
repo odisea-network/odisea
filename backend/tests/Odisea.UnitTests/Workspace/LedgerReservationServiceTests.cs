@@ -79,8 +79,8 @@ public class LedgerReservationServiceTests
             amount, currency, on ?? new DateOnly(2026, 12, 5), LedgerPaymentMethod.BankTransfer, "REF-1", null, key), Ct);
 
     private static UpdateLedgerReservationRequest UpdateOf(LedgerReservationDto dto, decimal? total = null, string? currency = null,
-        string? reason = null, CommissionRequest? commission = null, string? reference = null) =>
-        new(dto.Version, dto.TourOperatorId, reference ?? dto.Reference, dto.HolderName, dto.BookedOn, dto.TravelStart, dto.TravelEnd,
+        string? reason = null, CommissionRequest? commission = null, string? reference = null, Guid? operatorId = null) =>
+        new(dto.Version, operatorId ?? dto.TourOperatorId, reference ?? dto.Reference, dto.HolderName, dto.BookedOn, dto.TravelStart, dto.TravelEnd,
             total ?? dto.OperatorTotal, currency ?? dto.Currency, dto.CustomerSaleAmount, dto.Notes, commission, reason);
 
     private static async Task<string> CodeAsync(Func<Task> act) =>
@@ -173,6 +173,7 @@ public class LedgerReservationServiceTests
         Assert.Equal("amount_invalid", await CodeAsync(() => PayAsync(created.Id, 10.005m)));
         Assert.Equal("currency_mismatch", await CodeAsync(() => PayAsync(created.Id, 10m, currency: "USD")));
         Assert.Equal("paid_on_in_future", await CodeAsync(() => PayAsync(created.Id, 10m, on: new DateOnly(2026, 12, 11))));
+        Assert.Equal("paid_on_required", await CodeAsync(() => PayAsync(created.Id, 10m, on: default(DateOnly))));
         Assert.Empty(_db.LedgerPayments);
     }
 
@@ -271,6 +272,15 @@ public class LedgerReservationServiceTests
         Assert.Equal(400m, rescheduled.PaidTotal);
         Assert.Equal(400m, Assert.Single(rescheduled.Installments).PaidAmount);
 
+        // The payments would read as paid to the other operator.
+        var other = await OperatorAsync("Beta Travel");
+        await Assert.ThrowsAsync<LedgerAdminRequiredException>(() =>
+            _ledger.UpdateAsync(paid.Id, _agencyId, _agent, UpdateOf(rescheduled, operatorId: other, reason: "wrong operator"), Ct));
+        Assert.Equal("reason_required", await CodeAsync(() =>
+            _ledger.UpdateAsync(paid.Id, _agencyId, _admin, UpdateOf(rescheduled, operatorId: other), Ct)));
+        rescheduled = await _ledger.UpdateAsync(paid.Id, _agencyId, _admin, UpdateOf(rescheduled, operatorId: other, reason: "wrong operator"), Ct);
+        Assert.Equal(other, rescheduled.TourOperatorId);
+
         // An agent may still edit what is not money.
         var renamed = await _ledger.UpdateAsync(paid.Id, _agencyId, _agent, UpdateOf(rescheduled, reference: "TO-1001-A"), Ct);
         Assert.Equal("TO-1001-A", renamed.Reference);
@@ -320,6 +330,8 @@ public class LedgerReservationServiceTests
     {
         Assert.Equal("commission_rate_invalid", await CodeAsync(() =>
             CreateAsync("C-1", commission: new CommissionRequest(CommissionType.Percent, 0m, CommissionBase.OperatorTotal, null))));
+        Assert.Equal("commission_rate_invalid", await CodeAsync(() =>
+            CreateAsync("C-1", commission: new CommissionRequest(CommissionType.Percent, 7.125m, CommissionBase.OperatorTotal, null))));
         Assert.Equal("commission_base_missing", await CodeAsync(() =>
             CreateAsync("C-2", commission: new CommissionRequest(CommissionType.Percent, 7m, CommissionBase.CustomerSale, null))));
         Assert.Equal("commission_amount_required", await CodeAsync(() =>
@@ -356,6 +368,7 @@ public class LedgerReservationServiceTests
         Assert.Equal("travel_end_before_start", await CodeAsync(() => Create(Request(end: new DateOnly(2027, 2, 1)))));
         Assert.Equal("installmentAmount_invalid", await CodeAsync(() => Create(Request(
             installments: [new(LedgerInstallmentLabel.Deposit, 0m, new DateOnly(2026, 12, 1))]))));
+        Assert.Equal("installment_invalid", await CodeAsync(() => Create(Request(installments: [null!]))));
         Assert.Equal("too_many_installments", await CodeAsync(() => Create(Request(
             installments: [.. Enumerable.Range(1, 25).Select(d => new InstallmentRequest(LedgerInstallmentLabel.Other, 1m, new DateOnly(2027, 1, d)))]))));
         Assert.Empty(_db.LedgerReservations);
@@ -372,6 +385,9 @@ public class LedgerReservationServiceTests
 
         await Assert.ThrowsAsync<LedgerAdminRequiredException>(() => _operators.SetArchivedAsync(id, _agencyId, _agent, true, Ct));
         await Assert.ThrowsAsync<LedgerNotFoundException>(() => _operators.SetArchivedAsync(id, _otherAgencyId, _admin, true, Ct));
+        _entitlements.WithLedger.Remove(_agencyId);
+        await Assert.ThrowsAsync<FeatureNotInPlanException>(() => _operators.SetArchivedAsync(id, _agencyId, _admin, true, Ct));
+        _entitlements.WithLedger.Add(_agencyId);
         await _operators.SetArchivedAsync(id, _agencyId, _admin, true, Ct);
 
         Assert.Empty(await _operators.ListAsync(_agencyId, includeArchived: false, Ct));

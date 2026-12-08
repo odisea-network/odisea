@@ -20,6 +20,7 @@ public sealed class LedgerReservationService(
     ILogger<LedgerReservationService> logger)
 {
     private const int MaxPageSize = 200;
+    private const int MaxPage = 100_000;
     private const int MaxInstallments = 24;
 
     private readonly TimeZoneInfo _zone = options.Value.ResolveZone();
@@ -80,7 +81,8 @@ public sealed class LedgerReservationService(
         DateOnly? travelFrom, DateOnly? travelTo, int? dueWithinDays, bool overdueOnly,
         string? sort, int page, int pageSize, CancellationToken ct)
     {
-        page = Math.Max(1, page);
+        // Capped so that the offset stays far inside int range.
+        page = Math.Clamp(page, 1, MaxPage);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
         var today = Today;
 
@@ -105,7 +107,10 @@ public sealed class LedgerReservationService(
         var dueWindow = DueWindow.For(today, dueWithinDays, overdueOnly);
         if (dueWindow is { } window)
             query = query.Where(r => r.Status != LedgerReservationStatus.Draft
-                                     && r.Installments.Any(i => i.DueDate >= window.From && i.DueDate <= window.To));
+                                     && r.Installments.Any(i => i.DueDate >= window.From && i.DueDate <= window.To)
+                                     // Fully paid schedules cannot have an open instalment; over the years they are the bulk.
+                                     && (r.Payments.Where(p => p.VoidedAt == null).Sum(p => (decimal?)p.Amount) ?? 0)
+                                         < (r.Installments.Sum(i => (decimal?)i.Amount) ?? 0));
 
         var sorted = sort switch
         {
@@ -164,6 +169,12 @@ public sealed class LedgerReservationService(
         var currency = LedgerRules.Currency(request.Currency);
         var total = LedgerRules.Amount(request.OperatorTotal, "operatorTotal", allowZero: true);
         string? reason = null;
+        if (reservation.HasPayments && request.TourOperatorId != reservation.TourOperatorId)
+        {
+            // The recorded payments would read as paid to the other operator.
+            reason = RequireAdminReason(actor, request.Reason,
+                "Only an agency admin can move a reservation to another tour operator after payments were recorded.");
+        }
         if (reservation.HasPayments && (total != reservation.OperatorTotal || currency != reservation.Currency))
         {
             // Recorded payments are in the old currency; they cannot be reinterpreted.
@@ -262,6 +273,8 @@ public sealed class LedgerReservationService(
         if (LedgerRules.Currency(request.Currency ?? reservation.Currency) != reservation.Currency)
             throw new LedgerValidationException("currency_mismatch",
                 $"The payment must be in the reservation's currency ({reservation.Currency}).");
+        if (request.PaidOn == default)
+            throw new LedgerValidationException("paid_on_required", "The payment date is required.");
         if (request.PaidOn > Today)
             throw new LedgerValidationException("paid_on_in_future", "A payment cannot be dated in the future.");
 
@@ -464,9 +477,10 @@ public sealed class LedgerReservationService(
         }
         else
         {
-            rate = request.Rate is > 0 and <= 100
+            // Two decimals, as the column keeps them: a finer rate would be stored differently from what was answered.
+            rate = request.Rate is > 0 and <= 100 && request.Rate == LedgerCalculator.Round(request.Rate.Value)
                 ? request.Rate
-                : throw new LedgerValidationException("commission_rate_invalid", "The commission rate must be above 0 and at most 100 percent.");
+                : throw new LedgerValidationException("commission_rate_invalid", "The commission rate must be above 0, at most 100 percent and have no more than two decimals.");
             if (commissionBase == CommissionBase.CustomerSale && reservation.CustomerSaleAmount is null)
                 throw new LedgerValidationException("commission_base_missing",
                     "Enter the customer sale price to take a commission percentage from it.");
@@ -486,6 +500,8 @@ public sealed class LedgerReservationService(
     {
         if (requests.Count > MaxInstallments)
             throw new LedgerValidationException("too_many_installments", $"A schedule may have at most {MaxInstallments} instalments.");
+        if (requests.Any(r => r is null))
+            throw new LedgerValidationException("installment_invalid", "An instalment row is empty.");
         return [.. requests.Select((r, index) => new LedgerInstallment
         {
             ReservationId = reservation.Id,

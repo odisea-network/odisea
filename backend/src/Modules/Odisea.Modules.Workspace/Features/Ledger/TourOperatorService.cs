@@ -60,6 +60,7 @@ public sealed class TourOperatorService(WorkspaceDbContext db, IAgencyEntitlemen
     {
         if (!actor.IsAdmin)
             throw new LedgerAdminRequiredException("Only an agency admin can archive or restore a tour operator.");
+        await entitlements.RequireAsync(agencyId, AgencyFeature.ReservationLedger, ct);
 
         var tourOperator = await LoadAsync(id, agencyId, ct);
         if (tourOperator.IsArchived != archived)
