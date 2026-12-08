@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using Odisea.Modules.Workspace.Domain.Ledger;
@@ -53,14 +54,14 @@ public sealed record RecordLedgerPaymentRequest(
     decimal Amount,
     string? Currency,
     DateOnly PaidOn,
-    LedgerPaymentMethod Method,
+    [property: JsonRequired] LedgerPaymentMethod Method,
     string? Reference,
     string? Note,
     Guid? IdempotencyKey);
 
 public sealed record VoidLedgerPaymentRequest([Required] string Reason);
 
-public sealed record ChangeLedgerStatusRequest(uint Version, LedgerReservationStatus Status, string? Note);
+public sealed record ChangeLedgerStatusRequest(uint Version, [property: JsonRequired] LedgerReservationStatus Status, string? Note);
 
 public sealed record SetCommissionReceivedRequest(uint Version, decimal ReceivedAmount);
 

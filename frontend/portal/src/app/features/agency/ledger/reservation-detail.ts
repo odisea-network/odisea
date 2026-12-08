@@ -78,11 +78,11 @@ export class LedgerReservationDetail {
     loader: ({ params }) => this.api.history(params),
   });
 
-  protected readonly reservation = computed(() => this.loaded.value() ?? null);
+  protected readonly reservation = computed(() => (this.loaded.hasValue() ? this.loaded.value() ?? null : null));
   protected readonly hasPayments = computed(() => (this.reservation()?.payments ?? []).some(p => !p.isVoided));
   protected readonly actions = computed(() => statusActions(this.reservation()?.status ?? 'Confirmed'));
   protected readonly timeline = computed(() =>
-    auditTimeline(this.history.value() ?? [], this.reservation()?.currency ?? 'EUR'));
+    auditTimeline(this.history.hasValue() ? this.history.value() ?? [] : [], this.reservation()?.currency ?? 'EUR'));
 
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -244,6 +244,14 @@ export class LedgerReservationDetail {
         errorTarget.set(t('ledger.detail.stale'));
       } else {
         errorTarget.set(localizedProblem(err));
+        // The change may have reached the API even though the answer did not come back: show what is
+        // recorded now. Fetched by hand, so a second failure leaves the screen and the message in place.
+        try {
+          this.loaded.set(await this.api.get(this.id()));
+          this.history.reload();
+        } catch {
+          // Still unreachable: what is shown stays.
+        }
       }
       return null;
     } finally {

@@ -1,5 +1,5 @@
 <ui-page-header [title]="'ledger.dashboard.title' | t"
-  [sub]="dashboard.value() ? ('ledger.dashboard.sub' | t: { date: (dashboard.value()!.today | odDate) }) : null">
+  [sub]="dashboard.hasValue() && dashboard.value() ? ('ledger.dashboard.sub' | t: { date: (dashboard.value()!.today | odDate) }) : null">
   <a actions uiButton="primary" routerLink="/agency/ledger/reservations/new"><ui-icon name="plus" />{{ 'ledger.list.add' | t }}</a>
 </ui-page-header>
 

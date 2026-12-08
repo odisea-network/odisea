@@ -19,7 +19,7 @@
     </select>
     <select uiInput size="sm" name="operator" [attr.aria-label]="'ledger.list.operator' | t" [ngModel]="operatorId()" (ngModelChange)="setOperator($event)">
       <option value="">{{ 'ledger.list.allOperators' | t }}</option>
-      @for (o of operators.value(); track o.id) {
+      @for (o of (operators.hasValue() ? operators.value() : []); track o.id) {
         <option [value]="o.id">{{ o.name }}</option>
       }
     </select>

@@ -46,12 +46,12 @@
       <div class="grid">
         <ui-field [label]="'ledger.form.operator' | t" for="lr-operator" [hint]="hintFor('operatorName')">
           <div class="with-action">
-            <select uiInput id="lr-operator" name="operatorId" [(ngModel)]="form.operatorId" required>
+            <select uiInput id="lr-operator" name="operatorId" [(ngModel)]="form.operatorId" required [disabled]="priceLocked">
               <option value="" disabled>{{ 'ledger.form.chooseOperator' | t }}</option>
-              @for (o of operators.value(); track o.id) {
+              @for (o of operatorList(); track o.id) {
                 <option [value]="o.id">{{ o.name }}</option>
               }
-              @if (existing.value(); as e) {
+              @if (loadedExisting(); as e) {
                 @if (!operatorListed(e.tourOperatorId)) {
                   <option [value]="e.tourOperatorId">{{ e.tourOperatorName }}</option>
                 }
@@ -160,7 +160,7 @@
     </ui-card>
 
     <div class="actions">
-      <a uiButton [routerLink]="existing.value() ? ['/agency/ledger/reservations', existing.value()!.id] : '/agency/ledger/reservations'">{{ 'common.cancel' | t }}</a>
+      <a uiButton [routerLink]="loadedExisting() ? ['/agency/ledger/reservations', loadedExisting()!.id] : '/agency/ledger/reservations'">{{ 'common.cancel' | t }}</a>
       <button type="submit" uiButton="primary" [disabled]="busy() || reading() || !valid">
         {{ busy() ? ('common.saving' | t) : ((id() ? 'ledger.form.save' : 'ledger.form.create') | t) }}
       </button>
