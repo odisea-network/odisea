@@ -186,26 +186,30 @@ export class LedgerReservationForm {
   protected readonly contract = signal<File | null>(null);
   protected attachContract = true;
 
+  /** A resource's value() throws while it is in its error state; these read it only when there is one. */
+  protected readonly loadedExisting = computed(() => (this.existing.hasValue() ? this.existing.value() : undefined));
+  protected readonly operatorList = computed(() => (this.operators.hasValue() ? this.operators.value() ?? [] : []));
+
   protected readonly operatorSheet = signal(false);
   protected operatorName = '';
   protected readonly operatorError = signal<string | null>(null);
 
   protected readonly crumbs = computed<Crumb[]>(() => {
     const list: Crumb[] = [{ label: t('ledger.form.crumb'), link: '/agency/ledger/reservations' }];
-    const existing = this.existing.value();
+    const existing = this.loadedExisting();
     if (existing) list.push({ label: existing.reference, link: ['/agency/ledger/reservations', existing.id] });
     return list;
   });
 
   constructor() {
     effect(() => {
-      const existing = this.existing.value();
+      const existing = this.loadedExisting();
       if (existing) this.form = formOf(existing);
     });
   }
 
   protected get hasPayments(): boolean {
-    return (this.existing.value()?.payments ?? []).some(p => !p.isVoided);
+    return (this.loadedExisting()?.payments ?? []).some(p => !p.isVoided);
   }
 
   /** After a payment the price is a correction to recorded money: admin only, with a reason. */
@@ -214,8 +218,9 @@ export class LedgerReservationForm {
   }
 
   protected get needsReason(): boolean {
-    const existing = this.existing.value();
-    return !!existing && this.hasPayments && this.form.operatorTotal !== existing.operatorTotal;
+    const existing = this.loadedExisting();
+    return !!existing && this.hasPayments
+      && (this.form.operatorTotal !== existing.operatorTotal || this.form.operatorId !== existing.tourOperatorId);
   }
 
   protected get commissionPreview(): number | null {
@@ -233,11 +238,11 @@ export class LedgerReservationForm {
 
   /** An archived operator is not offered for new bookings but must still show on its old ones. */
   protected operatorListed(id: string): boolean {
-    return (this.operators.value() ?? []).some(o => o.id === id);
+    return this.operatorList().some(o => o.id === id);
   }
 
   protected title(): string {
-    const existing = this.existing.value();
+    const existing = this.loadedExisting();
     return existing ? t('ledger.form.editTitle', { reference: existing.reference }) : t('ledger.form.newTitle');
   }
 
@@ -330,7 +335,7 @@ export class LedgerReservationForm {
     this.busy.set(true);
     this.error.set(null);
     try {
-      const existing = this.existing.value();
+      const existing = this.loadedExisting();
       const saved = existing
         ? await this.api.update(existing.id, { ...request, version: existing.version, reason: f.reason.trim() || null })
         : await this.api.create({ ...request, status: f.status, installments: toInstallments(this.rows()) });
