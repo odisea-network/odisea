@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Odisea.Modules.Agencies.PublicApi;
 using Odisea.Modules.Workspace.Domain.Ledger;
 using Odisea.Modules.Workspace.Features.Ledger;
@@ -48,6 +49,7 @@ public class LedgerContractImportTests
     private readonly WorkspaceDbContext _db;
     private readonly FakeEntitlements _entitlements = new();
     private readonly FakeReader _reader = new();
+    private readonly LedgerOptions _options = new() { Import = { PerMinute = 3, PerDay = 100, Concurrent = 2 } };
     private readonly LedgerContractImportService _import;
     private readonly Guid _agencyId = Guid.NewGuid();
     private readonly Guid _otherAgencyId = Guid.NewGuid();
@@ -56,7 +58,7 @@ public class LedgerContractImportTests
     {
         _db = new WorkspaceDbContext(new DbContextOptionsBuilder<WorkspaceDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        _import = new LedgerContractImportService(_db, _entitlements, _reader);
+        _import = new LedgerContractImportService(_db, _entitlements, _reader, new ContractImportBudget(Options.Create(_options)));
         _entitlements.WithLedger.Add(_agencyId);
     }
 
@@ -183,11 +185,49 @@ public class LedgerContractImportTests
         var refused = await Assert.ThrowsAsync<LedgerValidationException>(() => _import.ReadAsync(_agencyId, script, Ct));
         Assert.Equal("file_type_unsupported", refused.Code);
 
+        await Assert.ThrowsAsync<FeatureNotInPlanException>(() => _import.IsAvailableAsync(_otherAgencyId, Ct));
+        Assert.True(await _import.IsAvailableAsync(_agencyId, Ct));
         _reader.IsConfigured = false;
-        Assert.False(_import.IsAvailable);
+        Assert.False(await _import.IsAvailableAsync(_agencyId, Ct));
         await Assert.ThrowsAsync<LedgerImportUnavailableException>(() => _import.ReadAsync(_agencyId, PdfBytes, Ct));
 
         Assert.Empty(_reader.Calls);
         Assert.Empty(_db.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task The_reading_budget_is_per_agency_and_untouched_by_refused_requests()
+    {
+        _entitlements.WithLedger.Add(_otherAgencyId);
+        var script = "<script>alert(1)</script>"u8.ToArray();
+        for (var i = 0; i < 10; i++)
+            await Assert.ThrowsAsync<LedgerValidationException>(() => _import.ReadAsync(_agencyId, script, Ct));
+
+        for (var i = 0; i < 3; i++)
+            await _import.ReadAsync(_agencyId, PdfBytes, Ct);
+        await Assert.ThrowsAsync<LedgerImportLimitException>(() => _import.ReadAsync(_agencyId, PdfBytes, Ct));
+
+        // Another agency still has its own budget.
+        await _import.ReadAsync(_otherAgencyId, PdfBytes, Ct);
+        Assert.Equal(4, _reader.Calls.Count);
+    }
+
+    [Fact]
+    public void Amounts_that_round_to_nothing_are_dropped_and_a_guessed_commission_base_is_flagged()
+    {
+        var draft = ContractDraft.From(Empty with
+        {
+            OperatorTotal = 0.004m,
+            CommissionPercent = 0.004m,
+            Installments = [new("Deposit", 0.004m, "2027-01-15"), null!],
+        }, []);
+        Assert.Null(draft.OperatorTotal);
+        Assert.Null(draft.Commission);
+        Assert.Empty(draft.Installments);
+        Assert.Equal(["commission", "installments", "operatorTotal"], draft.ReviewFields);
+
+        var twoPrices = ContractDraft.From(Empty with { OperatorTotal = 2070m, CustomerSaleAmount = 2300m, CommissionPercent = 10m }, []);
+        Assert.Equal(CommissionBase.OperatorTotal, twoPrices.Commission!.Base);
+        Assert.Equal(["commission"], twoPrices.ReviewFields);
     }
 }

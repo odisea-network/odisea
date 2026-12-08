@@ -50,7 +50,9 @@ internal sealed class AnthropicContractReader(IOptions<LedgerOptions> options, I
     private readonly Lazy<AnthropicClient> _client = new(() => new AnthropicClient
     {
         ApiKey = options.Value.Import.ApiKey,
-        Timeout = TimeSpan.FromSeconds(120),
+        // One attempt: a retry would send the whole document again while the user is still waiting.
+        Timeout = TimeSpan.FromSeconds(100),
+        MaxRetries = 0,
     });
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(options.Value.Import.ApiKey);
@@ -65,10 +67,9 @@ internal sealed class AnthropicContractReader(IOptions<LedgerOptions> options, I
             _ => new ImageBlockParam { Source = new Base64ImageSource { Data = data, MediaType = MediaType.ImagePng } },
         };
 
-        Message response;
         try
         {
-            response = await _client.Value.Messages.Create(new MessageCreateParams
+            var response = await _client.Value.Messages.Create(new MessageCreateParams
             {
                 Model = options.Value.Import.Model,
                 MaxTokens = 16000,
@@ -90,6 +91,17 @@ internal sealed class AnthropicContractReader(IOptions<LedgerOptions> options, I
                     },
                 ],
             }, ct);
+
+            logger.LogInformation(
+                "Contract read: {ContentType}, {Bytes} bytes, {InputTokens} input and {OutputTokens} output tokens, stop {StopReason}",
+                contentType, content.Length, response.Usage.InputTokens, response.Usage.OutputTokens, response.StopReason?.Raw());
+
+            // A refusal or a cut-off answer carries no usable JSON.
+            if (response.StopReason != StopReason.EndTurn)
+                throw Unreadable();
+
+            var text = response.Content.Select(b => b.Value).OfType<TextBlock>().FirstOrDefault()?.Text;
+            return JsonSerializer.Deserialize<ContractReading>(text ?? "", Json) ?? throw Unreadable();
         }
         catch (AnthropicRateLimitException)
         {
@@ -99,33 +111,19 @@ internal sealed class AnthropicContractReader(IOptions<LedgerOptions> options, I
         {
             // Status only: the provider's message can echo parts of the request.
             logger.LogWarning("Contract reading failed with status {Status}", (int)ex.StatusCode);
-            throw new LedgerImportFailedException("import_failed", "The document could not be read.");
+            throw Unreadable();
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (
+            ex is AnthropicException or HttpRequestException or JsonException
+            || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
+            // Connection failures, the SDK's own timeout and answers that are not the expected JSON.
             logger.LogWarning("Contract reading failed: {Kind}", ex.GetType().Name);
-            throw new LedgerImportFailedException("import_failed", "The document could not be read.");
-        }
-
-        logger.LogInformation(
-            "Contract read: {ContentType}, {Bytes} bytes, {InputTokens} input and {OutputTokens} output tokens, stop {StopReason}",
-            contentType, content.Length, response.Usage.InputTokens, response.Usage.OutputTokens, response.StopReason?.Raw());
-
-        // A refusal or a cut-off answer carries no usable JSON.
-        if (response.StopReason != StopReason.EndTurn)
-            throw new LedgerImportFailedException("import_failed", "The document could not be read.");
-
-        var text = response.Content.Select(b => b.Value).OfType<TextBlock>().FirstOrDefault()?.Text;
-        try
-        {
-            return JsonSerializer.Deserialize<ContractReading>(text ?? "", Json)
-                   ?? throw new LedgerImportFailedException("import_failed", "The document could not be read.");
-        }
-        catch (JsonException)
-        {
-            throw new LedgerImportFailedException("import_failed", "The document could not be read.");
+            throw Unreadable();
         }
     }
+
+    private static LedgerImportFailedException Unreadable() => new("import_failed", "The document could not be read.");
 
     private static Dictionary<string, JsonElement> BuildSchema()
     {

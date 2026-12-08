@@ -211,8 +211,19 @@ describe('ledger contract draft', () => {
       ...nothing, operatorName: 'New Operator', currency: 'BGN', commission: { type: 'Fixed', rate: null, base: 'Manual', amount: 120 },
     });
 
-    expect(applied.form).toMatchObject({ operatorId: '', currency: 'EUR', commissionType: 'Fixed', commissionAmount: 120 });
-    expect(applied.review).toEqual(['operatorName', 'currency']);
+    // Amounts in a currency the form does not offer would be recorded as euro: none of them is taken over.
+    expect(applied.form).toMatchObject({ operatorId: '', currency: 'EUR', commissionType: '', commissionAmount: null });
+    expect(applied.review).toEqual(['operatorName', 'operatorTotal', 'currency', 'commission']);
+    expect(applied.unsupportedCurrency).toBe('BGN');
+
+    const priced = applyDraft(emptyForm(), [], {
+      ...nothing, currency: 'PLN', operatorTotal: 2000, customerSaleAmount: 2300,
+      commission: { type: 'Percent', rate: 7, base: 'OperatorTotal', amount: null },
+      installments: [{ label: 'Deposit', amount: 600, dueDate: '2026-11-20' }],
+    });
+    expect(priced.form).toMatchObject({ operatorTotal: null, customerSale: null, currency: 'EUR', commissionType: 'Percent', commissionRate: 7 });
+    expect(priced.rows).toEqual([]);
+    expect(priced.review).toEqual(['operatorTotal', 'currency', 'installments']);
   });
 
   it('says so when the document held nothing', () => {

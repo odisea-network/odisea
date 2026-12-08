@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Threading.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Odisea.Modules.Agencies.PublicApi;
 using Odisea.Modules.Workspace.Domain.Ledger;
@@ -13,6 +14,45 @@ public sealed class LedgerImportOptions
     public string ApiKey { get; set; } = "";
 
     public string Model { get; set; } = "claude-opus-5-5";
+
+    /// Readings one agency may start per minute and per day, and how many may run at once.
+    /// Every reading is paid for at the provider, so the budget is per agency, not per address.
+    public int PerMinute { get; set; } = 5;
+
+    public int PerDay { get; set; } = 100;
+
+    public int Concurrent { get; set; } = 2;
+}
+
+/// The reading budget of each agency, kept in memory for the life of the process. It is checked
+/// after the caller is known and the file is accepted, so anonymous or refused requests never use it.
+public sealed class ContractImportBudget(Microsoft.Extensions.Options.IOptions<LedgerOptions> options) : IDisposable
+{
+    private readonly PartitionedRateLimiter<Guid> _limiter = PartitionedRateLimiter.CreateChained(
+        PartitionedRateLimiter.Create<Guid, Guid>(agency => RateLimitPartition.GetConcurrencyLimiter(agency,
+            _ => new ConcurrencyLimiterOptions { PermitLimit = Math.Max(1, options.Value.Import.Concurrent), QueueLimit = 0 })),
+        PartitionedRateLimiter.Create<Guid, Guid>(agency => RateLimitPartition.GetFixedWindowLimiter(agency,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = Math.Max(1, options.Value.Import.PerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0,
+            })),
+        PartitionedRateLimiter.Create<Guid, Guid>(agency => RateLimitPartition.GetFixedWindowLimiter(agency,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = Math.Max(1, options.Value.Import.PerDay), Window = TimeSpan.FromDays(1), QueueLimit = 0,
+            })));
+
+    /// The lease is held while the reading runs; disposing it frees the concurrency slot.
+    public RateLimitLease Take(Guid agencyId)
+    {
+        var lease = _limiter.AttemptAcquire(agencyId);
+        if (lease.IsAcquired)
+            return lease;
+        lease.Dispose();
+        throw new LedgerImportLimitException();
+    }
+
+    public void Dispose() => _limiter.Dispose();
 }
 
 /// What a reader found in a contract, as written by the model: nothing here is trusted yet.
@@ -70,12 +110,19 @@ public sealed class LedgerImportFailedException(string code, string message) : D
     public string Code { get; } = code;
 }
 
+/// The agency used up its reading budget for now.
+public sealed class LedgerImportLimitException() : DomainException("Too many contract readings. Try again later.");
+
 public sealed class LedgerContractImportService(
-    WorkspaceDbContext db, IAgencyEntitlements entitlements, IContractReader reader)
+    WorkspaceDbContext db, IAgencyEntitlements entitlements, IContractReader reader, ContractImportBudget budget)
 {
     public const int MaxInstallments = 24;
 
-    public bool IsAvailable => reader.IsConfigured;
+    public async Task<bool> IsAvailableAsync(Guid agencyId, CancellationToken ct)
+    {
+        await entitlements.RequireAsync(agencyId, AgencyFeature.ReservationLedger, ct);
+        return reader.IsConfigured;
+    }
 
     public async Task<LedgerContractDraftDto> ReadAsync(Guid agencyId, byte[] bytes, CancellationToken ct)
     {
@@ -84,7 +131,9 @@ public sealed class LedgerContractImportService(
         if (!reader.IsConfigured)
             throw new LedgerImportUnavailableException();
 
-        var reading = await reader.ReadAsync(bytes, contentType, ct);
+        ContractReading reading;
+        using (budget.Take(agencyId))
+            reading = await reader.ReadAsync(bytes, contentType, ct);
 
         var operators = await db.TourOperators.AsNoTracking()
             .Where(o => o.AgencyId == agencyId && !o.IsArchived)
@@ -142,6 +191,8 @@ public static class ContractDraft
         var installments = new List<InstallmentRequest>();
         foreach (var row in reading.Installments ?? [])
         {
+            if (row is null)
+                continue;
             var amount = Amount(row.Amount, "installments", review);
             var due = Date(row.DueDate, "installments", review);
             if (amount is null || due is null)
@@ -155,17 +206,23 @@ public static class ContractDraft
                 : LedgerInstallmentLabel.Other;
             installments.Add(new InstallmentRequest(label, amount.Value, due.Value));
         }
+        installments = [.. installments.OrderBy(i => i.DueDate)];
         if (installments.Count > LedgerContractImportService.MaxInstallments)
         {
             installments = installments[..LedgerContractImportService.MaxInstallments];
             review.Add("installments");
         }
-        installments = [.. installments.OrderBy(i => i.DueDate)];
 
+        var customerSale = Amount(reading.CustomerSaleAmount, "customerSaleAmount", review);
         CommissionRequest? commission = null;
-        if (reading.CommissionPercent is > 0 and <= 100)
+        if (reading.CommissionPercent is { } percent && LedgerCalculator.Round(percent) is > 0 and <= 100)
+        {
             commission = new CommissionRequest(
-                CommissionType.Percent, LedgerCalculator.Round(reading.CommissionPercent.Value), CommissionBase.OperatorTotal, null);
+                CommissionType.Percent, LedgerCalculator.Round(percent), CommissionBase.OperatorTotal, null);
+            // With two prices in the document the base of the percentage is a guess.
+            if (customerSale is not null)
+                review.Add("commission");
+        }
         else if (Amount(reading.CommissionAmount, "commission", review) is { } fixedAmount)
             commission = new CommissionRequest(CommissionType.Fixed, null, CommissionBase.Manual, fixedAmount);
         else if (reading.CommissionPercent is not null)
@@ -181,7 +238,7 @@ public static class ContractDraft
             travelEnd,
             Amount(reading.OperatorTotal, "operatorTotal", review),
             currency,
-            Amount(reading.CustomerSaleAmount, "customerSaleAmount", review),
+            customerSale,
             commission,
             installments,
             [.. review]);
@@ -211,11 +268,13 @@ public static class ContractDraft
     {
         if (value is null)
             return null;
-        if (value <= 0 || value > LedgerRules.MaxAmount)
+        // Rounded first: half a cent must not pass as an amount and then be refused on save.
+        var rounded = Math.Abs(value.Value) > LedgerRules.MaxAmount ? value.Value : LedgerCalculator.Round(value.Value);
+        if (rounded <= 0 || rounded > LedgerRules.MaxAmount)
         {
             review.Add(field);
             return null;
         }
-        return LedgerCalculator.Round(value.Value);
+        return rounded;
     }
 }

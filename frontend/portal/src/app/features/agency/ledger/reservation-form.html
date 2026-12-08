@@ -32,6 +32,8 @@
               {{ 'ledger.import.review' | t: { fields: reviewText() } }}
             }
           </ui-banner>
+        }
+        @if (contract()) {
           <label class="attach small">
             <input type="checkbox" name="attachContract" [(ngModel)]="attachContract" />
             {{ 'ledger.import.attach' | t }}
@@ -159,7 +161,7 @@
 
     <div class="actions">
       <a uiButton [routerLink]="existing.value() ? ['/agency/ledger/reservations', existing.value()!.id] : '/agency/ledger/reservations'">{{ 'common.cancel' | t }}</a>
-      <button type="submit" uiButton="primary" [disabled]="busy() || !valid">
+      <button type="submit" uiButton="primary" [disabled]="busy() || reading() || !valid">
         {{ busy() ? ('common.saving' | t) : ((id() ? 'ledger.form.save' : 'ledger.form.create') | t) }}
       </button>
     </div>

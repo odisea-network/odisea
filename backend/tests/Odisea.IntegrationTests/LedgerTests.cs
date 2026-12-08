@@ -250,6 +250,7 @@ public class LedgerTests(OdiseaApiFactory factory)
         await refused.ShouldBeAsync(HttpStatusCode.Forbidden);
         Assert.Contains("feature-not-in-plan", await refused.Content.ReadAsStringAsync());
 
+        await (await core.GetAsync(import)).ShouldBeAsync(HttpStatusCode.Forbidden);
         await (await factory.ClientAs(TestIdentity.Admin).GetAsync(import)).ShouldBeAsync(HttpStatusCode.Forbidden);
         await (await factory.AnonymousClient().GetAsync(import)).ShouldBeAsync(HttpStatusCode.Unauthorized);
         await (await factory.AnonymousClient().PostAsync($"{import}/contract", FileForm(pdf, "contract.pdf", "application/pdf", type: null)))

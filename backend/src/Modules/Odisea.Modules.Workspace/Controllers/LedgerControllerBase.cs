@@ -47,6 +47,10 @@ public abstract class LedgerControllerBase(ICurrentUser currentUser) : Controlle
         {
             return Coded(StatusCodes.Status503ServiceUnavailable, "Contract reading is off", ex.Message, "import_unavailable");
         }
+        catch (LedgerImportLimitException ex)
+        {
+            return Coded(StatusCodes.Status429TooManyRequests, "Too many contract readings", ex.Message, "import_limit");
+        }
         catch (LedgerImportFailedException ex)
         {
             return Coded(StatusCodes.Status502BadGateway, "Contract could not be read", ex.Message, ex.Code);

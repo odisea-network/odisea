@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 using Odisea.Modules.Agencies.PublicApi;
 using Odisea.Modules.Workspace.Domain.Ledger;
 using Odisea.Modules.Workspace.Features.Ledger;
@@ -21,10 +20,10 @@ public class AgencyLedgerImportController(LedgerContractImportService import, IC
 
     /// Lets the portal hide the action in deployments without a configured reader.
     [HttpGet]
-    public IActionResult Status() => Ok(new LedgerImportStatusDto(import.IsAvailable));
+    public Task<IActionResult> Status(CancellationToken ct) =>
+        Execute(async (agencyId, _) => Ok(new LedgerImportStatusDto(await import.IsAvailableAsync(agencyId, ct))));
 
     [HttpPost("contract")]
-    [EnableRateLimiting(WorkspaceModule.ImportRateLimitPolicy)]
     [RequestSizeLimit(UploadLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = UploadLimit)]
     public Task<IActionResult> ReadContract(IFormFile? file, CancellationToken ct) =>

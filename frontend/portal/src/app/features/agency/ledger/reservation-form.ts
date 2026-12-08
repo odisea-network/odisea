@@ -84,6 +84,8 @@ export interface AppliedDraft {
   review: DraftField[];
   /** Nothing usable was found in the document. */
   empty: boolean;
+  /** The document's currency when the form does not offer it; its amounts are then left out. */
+  unsupportedCurrency: string | null;
 }
 
 /**
@@ -92,6 +94,8 @@ export interface AppliedDraft {
  */
 export function applyDraft(current: FormModel, rows: ScheduleRow[], draft: LedgerContractDraftDto): AppliedDraft {
   const review = new Set<DraftField>(DRAFT_FIELDS.filter(f => draft.reviewFields.includes(f)));
+  // Amounts in a currency the form cannot record would be saved under the wrong one: they are not taken over.
+  const foreign = draft.currency !== null && !(CURRENCIES as readonly string[]).includes(draft.currency);
   const form: FormModel = {
     ...current,
     operatorId: draft.tourOperatorId ?? current.operatorId,
@@ -100,16 +104,20 @@ export function applyDraft(current: FormModel, rows: ScheduleRow[], draft: Ledge
     bookedOn: draft.bookedOn ?? current.bookedOn,
     travelStart: draft.travelStart ?? current.travelStart,
     travelEnd: draft.travelEnd ?? current.travelEnd,
-    operatorTotal: draft.operatorTotal ?? current.operatorTotal,
-    customerSale: draft.customerSaleAmount ?? current.customerSale,
+    operatorTotal: foreign ? current.operatorTotal : draft.operatorTotal ?? current.operatorTotal,
+    customerSale: foreign ? current.customerSale : draft.customerSaleAmount ?? current.customerSale,
   };
-  if (draft.currency !== null) {
-    if ((CURRENCIES as readonly string[]).includes(draft.currency)) form.currency = draft.currency;
-    else review.add('currency');
+  if (foreign) {
+    review.add('currency');
+    review.add('operatorTotal');
+    if (draft.installments.length > 0) review.add('installments');
+  } else if (draft.currency !== null) {
+    form.currency = draft.currency;
   }
   if (draft.operatorName !== null && draft.tourOperatorId === null) review.add('operatorName');
 
-  const c = draft.commission;
+  const c = foreign && draft.commission?.type === 'Fixed' ? null : draft.commission;
+  if (draft.commission !== null && c === null) review.add('commission');
   if (c !== null) {
     form.commissionType = c.type;
     form.commissionRate = c.type === 'Percent' ? c.rate : null;
@@ -119,14 +127,15 @@ export function applyDraft(current: FormModel, rows: ScheduleRow[], draft: Ledge
 
   const empty = draft.operatorName === null && draft.reference === null && draft.holderName === null
     && draft.bookedOn === null && draft.travelStart === null && draft.travelEnd === null && draft.operatorTotal === null
-    && draft.customerSaleAmount === null && c === null && draft.installments.length === 0;
+    && draft.customerSaleAmount === null && draft.commission === null && draft.installments.length === 0;
   return {
     form,
-    rows: draft.installments.length > 0
+    rows: draft.installments.length > 0 && !foreign
       ? draft.installments.map(i => ({ label: i.label, amount: i.amount, dueDate: i.dueDate }))
       : rows,
     review: DRAFT_FIELDS.filter(f => review.has(f)),
     empty,
+    unsupportedCurrency: foreign ? draft.currency : null,
   };
 }
 
@@ -250,6 +259,9 @@ export class LedgerReservationForm {
     this.reading.set(true);
     this.importError.set(null);
     this.importNote.set(null);
+    // A new reading starts clean: the previous file must not be attached on the quiet if this one fails.
+    this.contract.set(null);
+    this.review.set([]);
     try {
       const draft = await this.api.readContract(file);
       const applied = applyDraft(this.form, this.rows(), draft);
@@ -262,6 +274,9 @@ export class LedgerReservationForm {
       this.review.set(applied.review);
       this.contract.set(file);
       this.importNote.set(t('ledger.import.done', { file: file.name }));
+      if (applied.unsupportedCurrency !== null) {
+        this.importError.set(t('ledger.import.currency', { currency: applied.unsupportedCurrency }));
+      }
       if (draft.operatorName !== null && draft.tourOperatorId === null) {
         // One click to add the operator the document names; nothing is created without it.
         this.operatorName = draft.operatorName;
@@ -292,6 +307,7 @@ export class LedgerReservationForm {
   }
 
   protected async submit(): Promise<void> {
+    if (this.reading()) return;
     if (!this.valid) {
       this.error.set(t('ledger.form.missing'));
       return;

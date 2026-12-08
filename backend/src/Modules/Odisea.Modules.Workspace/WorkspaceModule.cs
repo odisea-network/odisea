@@ -17,9 +17,6 @@ public static class WorkspaceModule
     /// Per-IP budget for the anonymous endpoints (tracking page, later form submissions).
     public const string PublicRateLimitPolicy = "workspace-public";
 
-    /// Per-IP budget for contract reading: every call is paid for at the model provider.
-    public const string ImportRateLimitPolicy = "ledger-import";
-
     public static IServiceCollection AddWorkspaceModule(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddDbContext<WorkspaceDbContext>(options => options
@@ -38,6 +35,7 @@ public static class WorkspaceModule
         services.AddScoped<LedgerDocumentService>();
         services.AddScoped<LedgerDashboardService>();
         services.AddSingleton<IContractReader, AnthropicContractReader>();
+        services.AddSingleton<ContractImportBudget>();
         services.AddScoped<LedgerContractImportService>();
         return services;
     }

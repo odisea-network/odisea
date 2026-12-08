@@ -63,7 +63,6 @@ try
     // partition is a hash of the presented header (never the raw key); unknown keys are
     // throttled too, which also slows down key guessing. Portal (JWT) traffic is unlimited here.
     var apiKeyPerMinute = builder.Configuration.GetValue("RateLimiting:ApiKeyPerMinute", 60);
-    var importPerMinute = builder.Configuration.GetValue("RateLimiting:LedgerImportPerMinute", 10);
     var publicPerMinute = builder.Configuration.GetValue("RateLimiting:PublicPerMinute", 60);
     builder.Services.AddRateLimiter(options =>
     {
@@ -84,14 +83,6 @@ try
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 10,
-                Window = TimeSpan.FromMinutes(1),
-                QueueLimit = 0,
-            }));
-        options.AddPolicy(WorkspaceModule.ImportRateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = importPerMinute,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
             }));
