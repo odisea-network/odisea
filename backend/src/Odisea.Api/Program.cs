@@ -38,7 +38,7 @@ try
 
     builder.Services.AddControllers()
         // Enums bind and render by name ("Passport"), which is what external API clients expect.
-        .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
+        .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)))
         .AddApplicationPart(typeof(AgenciesModule).Assembly)
         .AddApplicationPart(typeof(CatalogModule).Assembly)
         .AddApplicationPart(typeof(PricingModule).Assembly)
