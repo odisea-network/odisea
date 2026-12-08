@@ -32,6 +32,11 @@ public static class WorkspaceModule
         services.Configure<LedgerOptions>(configuration.GetSection(LedgerOptions.Section));
         services.AddScoped<TourOperatorService>();
         services.AddScoped<LedgerReservationService>();
+        services.AddScoped<LedgerDocumentService>();
+        services.AddScoped<LedgerDashboardService>();
+        services.AddSingleton<IContractReader, AnthropicContractReader>();
+        services.AddSingleton<ContractImportBudget>();
+        services.AddScoped<LedgerContractImportService>();
         return services;
     }
 }
