@@ -12,6 +12,8 @@ public sealed class LedgerOptions
     /// "Today" for due dates and overdue checks is the calendar date in this zone, not in UTC.
     public string TimeZone { get; set; } = "Europe/Sofia";
 
+    public LedgerImportOptions Import { get; set; } = new();
+
     internal DateOnly Today(IClock clock) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, ResolveZone()).DateTime);
 

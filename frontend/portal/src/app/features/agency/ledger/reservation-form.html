@@ -12,9 +12,39 @@
       <ui-banner tone="bad">{{ message }}</ui-banner>
     }
 
+    @if (!id() && importAvailable.value()) {
+      <ui-card [title]="'ledger.import.title' | t">
+        <p class="small muted note">{{ 'ledger.import.text' | t }}</p>
+        <div class="import">
+          <label uiButton size="sm" class="upload" [class.ui-btn--disabled]="reading()">
+            <ui-icon name="plus" />{{ (reading() ? 'ledger.import.reading' : 'ledger.import.choose') | t }}
+            <input type="file" accept="application/pdf,image/jpeg,image/png" (change)="readContract($event)" [disabled]="reading()" />
+          </label>
+          <span class="small muted">{{ 'ledger.import.hint' | t }} · {{ 'ledger.import.privacy' | t }}</span>
+        </div>
+        @if (importError(); as message) {
+          <ui-banner tone="bad">{{ message }}</ui-banner>
+        }
+        @if (importNote(); as note) {
+          <ui-banner tone="info">
+            {{ note }}
+            @if (review().length > 0) {
+              {{ 'ledger.import.review' | t: { fields: reviewText() } }}
+            }
+          </ui-banner>
+        }
+        @if (contract()) {
+          <label class="attach small">
+            <input type="checkbox" name="attachContract" [(ngModel)]="attachContract" />
+            {{ 'ledger.import.attach' | t }}
+          </label>
+        }
+      </ui-card>
+    }
+
     <ui-card [title]="'ledger.form.sectionBooking' | t">
       <div class="grid">
-        <ui-field [label]="'ledger.form.operator' | t" for="lr-operator">
+        <ui-field [label]="'ledger.form.operator' | t" for="lr-operator" [hint]="hintFor('operatorName')">
           <div class="with-action">
             <select uiInput id="lr-operator" name="operatorId" [(ngModel)]="form.operatorId" required>
               <option value="" disabled>{{ 'ledger.form.chooseOperator' | t }}</option>
@@ -30,19 +60,19 @@
             <button type="button" uiButton iconOnly [attr.aria-label]="'ledger.form.newOperator' | t" [title]="'ledger.form.newOperator' | t" (click)="operatorSheet.set(true)"><ui-icon name="plus" /></button>
           </div>
         </ui-field>
-        <ui-field [label]="'ledger.form.reference' | t" for="lr-ref" [hint]="'ledger.form.referenceHint' | t">
+        <ui-field [label]="'ledger.form.reference' | t" for="lr-ref" [hint]="hintFor('reference', 'ledger.form.referenceHint' | t)">
           <input uiInput id="lr-ref" name="reference" [(ngModel)]="form.reference" required maxlength="50" />
         </ui-field>
-        <ui-field [label]="'ledger.form.holder' | t" for="lr-holder">
+        <ui-field [label]="'ledger.form.holder' | t" for="lr-holder" [hint]="hintFor('holderName')">
           <input uiInput id="lr-holder" name="holderName" [(ngModel)]="form.holderName" required maxlength="200" autocomplete="off" />
         </ui-field>
-        <ui-field [label]="'ledger.form.bookedOn' | t" for="lr-booked">
+        <ui-field [label]="'ledger.form.bookedOn' | t" for="lr-booked" [hint]="hintFor('bookedOn')">
           <input uiInput id="lr-booked" name="bookedOn" type="date" [(ngModel)]="form.bookedOn" required />
         </ui-field>
-        <ui-field [label]="'ledger.form.travelStart' | t" for="lr-start">
+        <ui-field [label]="'ledger.form.travelStart' | t" for="lr-start" [hint]="hintFor('travelStart')">
           <input uiInput id="lr-start" name="travelStart" type="date" [(ngModel)]="form.travelStart" required />
         </ui-field>
-        <ui-field [label]="'ledger.form.travelEnd' | t" for="lr-end" optional>
+        <ui-field [label]="'ledger.form.travelEnd' | t" for="lr-end" optional [hint]="hintFor('travelEnd')">
           <input uiInput id="lr-end" name="travelEnd" type="date" [(ngModel)]="form.travelEnd" [min]="form.travelStart" />
         </ui-field>
         @if (!id()) {
@@ -64,18 +94,18 @@
         <ui-banner tone="info">{{ 'ledger.form.priceLockedAgent' | t }}</ui-banner>
       }
       <div class="grid">
-        <ui-field [label]="'ledger.form.operatorTotal' | t" for="lr-total" [hint]="'ledger.form.operatorTotalHint' | t">
+        <ui-field [label]="'ledger.form.operatorTotal' | t" for="lr-total" [hint]="hintFor('operatorTotal', 'ledger.form.operatorTotalHint' | t)">
           <input uiInput id="lr-total" name="operatorTotal" type="number" min="0" step="0.01" class="m"
             [(ngModel)]="form.operatorTotal" required [disabled]="priceLocked" />
         </ui-field>
-        <ui-field [label]="'ledger.form.currency' | t" for="lr-currency" [hint]="hasPayments ? ('ledger.form.currencyLocked' | t) : null">
+        <ui-field [label]="'ledger.form.currency' | t" for="lr-currency" [hint]="hintFor('currency', hasPayments ? ('ledger.form.currencyLocked' | t) : null)">
           <select uiInput id="lr-currency" name="currency" [(ngModel)]="form.currency" [disabled]="hasPayments">
             @for (c of currencies; track c) {
               <option [value]="c">{{ c }}</option>
             }
           </select>
         </ui-field>
-        <ui-field [label]="'ledger.form.customerSale' | t" for="lr-sale" optional [hint]="'ledger.form.customerSaleHint' | t">
+        <ui-field [label]="'ledger.form.customerSale' | t" for="lr-sale" optional [hint]="hintFor('customerSaleAmount', 'ledger.form.customerSaleHint' | t)">
           <input uiInput id="lr-sale" name="customerSale" type="number" min="0" step="0.01" class="m" [(ngModel)]="form.customerSale" />
         </ui-field>
       </div>
@@ -88,7 +118,7 @@
 
     <ui-card [title]="'ledger.form.sectionCommission' | t">
       <div class="grid">
-        <ui-field [label]="'ledger.form.commissionType' | t" for="lr-ctype">
+        <ui-field [label]="'ledger.form.commissionType' | t" for="lr-ctype" [hint]="hintFor('commission')">
           <select uiInput id="lr-ctype" name="commissionType" [(ngModel)]="form.commissionType">
             <option value="">{{ 'ledger.form.commissionNone' | t }}</option>
             <option value="Percent">{{ 'ledger.form.commissionPercent' | t }}</option>
@@ -131,7 +161,7 @@
 
     <div class="actions">
       <a uiButton [routerLink]="existing.value() ? ['/agency/ledger/reservations', existing.value()!.id] : '/agency/ledger/reservations'">{{ 'common.cancel' | t }}</a>
-      <button type="submit" uiButton="primary" [disabled]="busy() || !valid">
+      <button type="submit" uiButton="primary" [disabled]="busy() || reading() || !valid">
         {{ busy() ? ('common.saving' | t) : ((id() ? 'ledger.form.save' : 'ledger.form.create') | t) }}
       </button>
     </div>
