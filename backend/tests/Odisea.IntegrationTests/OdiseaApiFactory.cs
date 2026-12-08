@@ -60,6 +60,9 @@ public sealed class OdiseaApiFactory : WebApplicationFactory<Program>, IAsyncLif
                 // Tests hammer one key; the 60/min production default is covered by manual smoke.
                 ["RateLimiting:ApiKeyPerMinute"] = "100000",
                 ["RateLimiting:PublicPerMinute"] = "100000",
+                ["RateLimiting:LedgerImportPerMinute"] = "100000",
+                // Contract reading stays off: tests never call the model provider.
+                ["Workspace:Ledger:Import:ApiKey"] = "",
                 // No background sends during tests; EmailOutboxTests dispatch through the admin endpoint.
                 ["Email:Enabled"] = "false",
             };

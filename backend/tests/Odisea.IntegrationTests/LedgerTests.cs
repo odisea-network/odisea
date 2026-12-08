@@ -228,4 +228,31 @@ public class LedgerTests(OdiseaApiFactory factory)
         Assert.Equal(["DocumentDeleted", "DocumentUploaded", "Created"], history.Select(e => e.Action));
         Assert.Equal("invoice 12.pdf", history[0].Changes.GetProperty("fileName").GetProperty("to").GetString());
     }
+
+    [Fact]
+    public async Task Contract_reading_is_off_without_a_key_and_never_reached_by_callers_outside_the_ledger()
+    {
+        const string import = "/api/v1/agency/ledger/import";
+        var pdf = "%PDF-1.7 1 0 obj <<>> endobj %%EOF"u8.ToArray();
+        var (agent, _) = await factory.ClientForNewAgencyUserAsync(AgencyPlan.Ledger, AgencyUserRole.Agent);
+        var (core, _) = await factory.ClientForNewAgencyUserAsync(AgencyPlan.Core, AgencyUserRole.AgencyAdmin);
+
+        Assert.False((await ReadAsync<LedgerImportStatusDto>(await agent.GetAsync(import))).Available);
+        await ShouldBeCodedAsync(await agent.PostAsync($"{import}/contract", FileForm(pdf, "contract.pdf", "application/pdf", type: null)),
+            HttpStatusCode.ServiceUnavailable, "import_unavailable");
+        await ShouldBeCodedAsync(
+            await agent.PostAsync($"{import}/contract", FileForm("<html></html>"u8.ToArray(), "contract.pdf", "application/pdf", type: null)),
+            HttpStatusCode.UnprocessableEntity, "file_type_unsupported");
+        await ShouldBeCodedAsync(await agent.PostAsync($"{import}/contract", new MultipartFormDataContent { { new StringContent("x"), "note" } }),
+            HttpStatusCode.UnprocessableEntity, "file_required");
+
+        var refused = await core.PostAsync($"{import}/contract", FileForm(pdf, "contract.pdf", "application/pdf", type: null));
+        await refused.ShouldBeAsync(HttpStatusCode.Forbidden);
+        Assert.Contains("feature-not-in-plan", await refused.Content.ReadAsStringAsync());
+
+        await (await factory.ClientAs(TestIdentity.Admin).GetAsync(import)).ShouldBeAsync(HttpStatusCode.Forbidden);
+        await (await factory.AnonymousClient().GetAsync(import)).ShouldBeAsync(HttpStatusCode.Unauthorized);
+        await (await factory.AnonymousClient().PostAsync($"{import}/contract", FileForm(pdf, "contract.pdf", "application/pdf", type: null)))
+            .ShouldBeAsync(HttpStatusCode.Unauthorized);
+    }
 }

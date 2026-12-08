@@ -5,6 +5,7 @@ using Npgsql;
 using Odisea.Modules.Agencies.PublicApi;
 using Odisea.Modules.Workspace.Domain;
 using Odisea.Modules.Workspace.Domain.Ledger;
+using Odisea.Modules.Workspace.Features.Ledger;
 using Odisea.SharedKernel;
 
 namespace Odisea.Modules.Workspace.Controllers;
@@ -41,6 +42,14 @@ public abstract class LedgerControllerBase(ICurrentUser currentUser) : Controlle
         catch (LedgerAdminRequiredException ex)
         {
             return Coded(StatusCodes.Status403Forbidden, "Agency admin required", ex.Message, "admin_required");
+        }
+        catch (LedgerImportUnavailableException ex)
+        {
+            return Coded(StatusCodes.Status503ServiceUnavailable, "Contract reading is off", ex.Message, "import_unavailable");
+        }
+        catch (LedgerImportFailedException ex)
+        {
+            return Coded(StatusCodes.Status502BadGateway, "Contract could not be read", ex.Message, ex.Code);
         }
         catch (FeatureNotInPlanException ex)
         {
