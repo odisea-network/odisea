@@ -337,6 +337,9 @@ public class LedgerReservationServiceTests
         Assert.Equal("commission_amount_required", await CodeAsync(() =>
             CreateAsync("C-3", commission: new CommissionRequest(CommissionType.Fixed, null, null, null))));
 
+        var reference = await CreateAsync("C-6", commission: new CommissionRequest(CommissionType.Percent, 7.125m, CommissionBase.Manual, 50m));
+        Assert.Equal(7.13m, reference.Commission!.Rate);
+
         var plain = await CreateAsync("C-4");
         Assert.Null(plain.Commission);
         Assert.Equal("commission_not_set", await CodeAsync(() => _ledger.SetCommissionReceivedAsync(

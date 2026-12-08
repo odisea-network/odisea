@@ -487,7 +487,7 @@ public sealed class LedgerReservationService(
         }
         // A percentage typed next to a manual amount is kept for reference only.
         if (commissionBase == CommissionBase.Manual && request.Type == CommissionType.Percent)
-            rate = request.Rate is > 0 and <= 100 ? request.Rate : null;
+            rate = request.Rate is > 0 and <= 100 && LedgerCalculator.Round(request.Rate.Value) is > 0 and var kept ? kept : null;
 
         reservation.CommissionType = request.Type;
         reservation.CommissionRate = rate;
