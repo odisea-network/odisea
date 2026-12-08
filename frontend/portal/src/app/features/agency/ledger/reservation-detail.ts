@@ -244,9 +244,14 @@ export class LedgerReservationDetail {
         errorTarget.set(t('ledger.detail.stale'));
       } else {
         errorTarget.set(localizedProblem(err));
-        // The change may have reached the API even though the answer did not come back: show what is recorded now.
-        this.loaded.reload();
-        this.history.reload();
+        // The change may have reached the API even though the answer did not come back: show what is
+        // recorded now. Fetched by hand, so a second failure leaves the screen and the message in place.
+        try {
+          this.loaded.set(await this.api.get(this.id()));
+          this.history.reload();
+        } catch {
+          // Still unreachable: what is shown stays.
+        }
       }
       return null;
     } finally {
