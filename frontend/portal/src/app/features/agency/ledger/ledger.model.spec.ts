@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { LedgerAuditEventDto, LedgerReservationDto } from '../../../core/api.types';
+import { LedgerAuditEventDto, LedgerContractDraftDto, LedgerReservationDto } from '../../../core/api.types';
 import {
   auditTimeline, installmentStatusLabel, installmentTone, isoToday, previewCommission, roundMoney, scheduleDifference,
   scheduleTotal, scheduleValid, splitDeposit, toInstallments,
 } from './ledger.model';
-import { commissionOf, formOf } from './reservation-form';
+import { applyDraft, commissionOf, emptyForm, formOf } from './reservation-form';
 import { statusActions, suggestedPayment } from './reservation-detail';
 import { fileSize } from './documents';
 import { perCurrency } from './overview';
@@ -165,5 +165,57 @@ describe('ledger overview', () => {
     expect(fileSize(300)).toBe('1 KB');
     expect(fileSize(48_000)).toBe('47 KB');
     expect(fileSize(2_500_000)).toBe('2.4 MB');
+  });
+});
+
+describe('ledger contract draft', () => {
+  const nothing: LedgerContractDraftDto = {
+    tourOperatorId: null, operatorName: null, reference: null, holderName: null, bookedOn: null, travelStart: null,
+    travelEnd: null, operatorTotal: null, currency: null, customerSaleAmount: null, commission: null, installments: [],
+    reviewFields: [],
+  };
+
+  it('fills the form and the schedule from what the document gave', () => {
+    const applied = applyDraft(emptyForm(), [], {
+      ...nothing, tourOperatorId: 'op-1', operatorName: 'Sunny Travel', reference: 'ST-48213', holderName: 'Ivan Petrov',
+      bookedOn: '2026-11-10', travelStart: '2027-02-14', travelEnd: '2027-02-21', operatorTotal: 2000, currency: 'USD',
+      customerSaleAmount: 2300, commission: { type: 'Percent', rate: 7, base: 'OperatorTotal', amount: null },
+      installments: [{ label: 'Deposit', amount: 600, dueDate: '2026-11-20' }, { label: 'Balance', amount: 1400, dueDate: '2027-01-15' }],
+      reviewFields: ['operatorTotal', 'somethingElse'],
+    });
+
+    expect(applied.empty).toBe(false);
+    expect(applied.form).toMatchObject({
+      operatorId: 'op-1', reference: 'ST-48213', holderName: 'Ivan Petrov', bookedOn: '2026-11-10', travelStart: '2027-02-14',
+      travelEnd: '2027-02-21', operatorTotal: 2000, currency: 'USD', customerSale: 2300, commissionType: 'Percent',
+      commissionRate: 7, commissionBase: 'OperatorTotal', status: 'Confirmed',
+    });
+    expect(applied.rows).toEqual([
+      { label: 'Deposit', amount: 600, dueDate: '2026-11-20' }, { label: 'Balance', amount: 1400, dueDate: '2027-01-15' },
+    ]);
+    expect(applied.review).toEqual(['operatorTotal']);
+  });
+
+  it('keeps what was typed where the document is silent', () => {
+    const typed = { ...emptyForm(), operatorId: 'op-9', holderName: 'Typed Name', currency: 'EUR' };
+    const rows = [{ label: 'Other' as const, amount: 50, dueDate: '2027-01-01' }];
+    const applied = applyDraft(typed, rows, { ...nothing, reference: 'R-1' });
+
+    expect(applied.form).toMatchObject({ operatorId: 'op-9', holderName: 'Typed Name', reference: 'R-1', commissionType: '' });
+    expect(applied.rows).toBe(rows);
+    expect(applied.review).toEqual([]);
+  });
+
+  it('asks for a second look at an unknown operator and a currency the form does not offer', () => {
+    const applied = applyDraft(emptyForm(), [], {
+      ...nothing, operatorName: 'New Operator', currency: 'BGN', commission: { type: 'Fixed', rate: null, base: 'Manual', amount: 120 },
+    });
+
+    expect(applied.form).toMatchObject({ operatorId: '', currency: 'EUR', commissionType: 'Fixed', commissionAmount: 120 });
+    expect(applied.review).toEqual(['operatorName', 'currency']);
+  });
+
+  it('says so when the document held nothing', () => {
+    expect(applyDraft(emptyForm(), [], nothing).empty).toBe(true);
   });
 });

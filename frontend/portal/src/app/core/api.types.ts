@@ -866,6 +866,25 @@ export interface LedgerDueItemDto {
   isOverdue: boolean;
 }
 
+/** A pre-filled new-reservation form read from a contract. Nothing is saved by reading it. */
+export interface LedgerContractDraftDto {
+  /** Set when the operator named in the document is one of the agency's own. */
+  tourOperatorId: string | null;
+  operatorName: string | null;
+  reference: string | null;
+  holderName: string | null;
+  bookedOn: string | null;
+  travelStart: string | null;
+  travelEnd: string | null;
+  operatorTotal: number | null;
+  currency: string | null;
+  customerSaleAmount: number | null;
+  commission: CommissionRequest | null;
+  installments: InstallmentRequest[];
+  /** Fields the reader was unsure about, by their API name. */
+  reviewFields: string[];
+}
+
 export interface LedgerDashboardDto {
   today: string;
   activeReservations: number;
