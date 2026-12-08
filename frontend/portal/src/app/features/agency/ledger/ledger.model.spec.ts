@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { LedgerAuditEventDto, LedgerReservationDto } from '../../../core/api.types';
+import { LedgerAuditEventDto, LedgerContractDraftDto, LedgerReservationDto } from '../../../core/api.types';
 import {
   auditTimeline, installmentStatusLabel, installmentTone, isoToday, previewCommission, roundMoney, scheduleDifference,
   scheduleTotal, scheduleValid, splitDeposit, toInstallments,
 } from './ledger.model';
-import { commissionOf, formOf } from './reservation-form';
+import { applyDraft, commissionOf, emptyForm, formOf } from './reservation-form';
 import { statusActions, suggestedPayment } from './reservation-detail';
+import { fileSize } from './documents';
+import { perCurrency } from './overview';
 import { dueFilter } from './reservations';
 
 describe('ledger schedule helpers', () => {
@@ -144,5 +146,87 @@ describe('ledger screens', () => {
     expect(commissionOf(fixed)).toEqual({ type: 'Fixed', rate: null, base: 'Manual', amount: 75 });
 
     expect(commissionOf(formOf({ ...base, commission: null }))).toBeNull();
+  });
+});
+
+describe('ledger overview', () => {
+  const totals = [
+    { currency: 'EUR', outstanding: 2600, overdue: 200, dueIn7Days: 300, dueIn30Days: 1000, commissionExpected: 56, commissionReceived: 20 },
+    { currency: 'USD', outstanding: 500, overdue: 0, dueIn7Days: 500, dueIn30Days: 500, commissionExpected: 0, commissionReceived: 0 },
+  ];
+
+  it('lists a figure per currency instead of adding currencies together', () => {
+    expect(perCurrency(totals, row => row.dueIn7Days)).toMatch(/^300,00.+ · 500,00/);
+    expect(perCurrency(totals, row => row.overdue)).toMatch(/^200,00\s?€$/);
+    expect(perCurrency([], row => row.overdue)).toBe('');
+  });
+
+  it('writes file sizes the way people read them', () => {
+    expect(fileSize(300)).toBe('1 KB');
+    expect(fileSize(48_000)).toBe('47 KB');
+    expect(fileSize(2_500_000)).toBe('2.4 MB');
+  });
+});
+
+describe('ledger contract draft', () => {
+  const nothing: LedgerContractDraftDto = {
+    tourOperatorId: null, operatorName: null, reference: null, holderName: null, bookedOn: null, travelStart: null,
+    travelEnd: null, operatorTotal: null, currency: null, customerSaleAmount: null, commission: null, installments: [],
+    reviewFields: [],
+  };
+
+  it('fills the form and the schedule from what the document gave', () => {
+    const applied = applyDraft(emptyForm(), [], {
+      ...nothing, tourOperatorId: 'op-1', operatorName: 'Sunny Travel', reference: 'ST-48213', holderName: 'Ivan Petrov',
+      bookedOn: '2026-11-10', travelStart: '2027-02-14', travelEnd: '2027-02-21', operatorTotal: 2000, currency: 'USD',
+      customerSaleAmount: 2300, commission: { type: 'Percent', rate: 7, base: 'OperatorTotal', amount: null },
+      installments: [{ label: 'Deposit', amount: 600, dueDate: '2026-11-20' }, { label: 'Balance', amount: 1400, dueDate: '2027-01-15' }],
+      reviewFields: ['operatorTotal', 'somethingElse'],
+    });
+
+    expect(applied.empty).toBe(false);
+    expect(applied.form).toMatchObject({
+      operatorId: 'op-1', reference: 'ST-48213', holderName: 'Ivan Petrov', bookedOn: '2026-11-10', travelStart: '2027-02-14',
+      travelEnd: '2027-02-21', operatorTotal: 2000, currency: 'USD', customerSale: 2300, commissionType: 'Percent',
+      commissionRate: 7, commissionBase: 'OperatorTotal', status: 'Confirmed',
+    });
+    expect(applied.rows).toEqual([
+      { label: 'Deposit', amount: 600, dueDate: '2026-11-20' }, { label: 'Balance', amount: 1400, dueDate: '2027-01-15' },
+    ]);
+    expect(applied.review).toEqual(['operatorTotal']);
+  });
+
+  it('keeps what was typed where the document is silent', () => {
+    const typed = { ...emptyForm(), operatorId: 'op-9', holderName: 'Typed Name', currency: 'EUR' };
+    const rows = [{ label: 'Other' as const, amount: 50, dueDate: '2027-01-01' }];
+    const applied = applyDraft(typed, rows, { ...nothing, reference: 'R-1' });
+
+    expect(applied.form).toMatchObject({ operatorId: 'op-9', holderName: 'Typed Name', reference: 'R-1', commissionType: '' });
+    expect(applied.rows).toBe(rows);
+    expect(applied.review).toEqual([]);
+  });
+
+  it('asks for a second look at an unknown operator and a currency the form does not offer', () => {
+    const applied = applyDraft(emptyForm(), [], {
+      ...nothing, operatorName: 'New Operator', currency: 'BGN', commission: { type: 'Fixed', rate: null, base: 'Manual', amount: 120 },
+    });
+
+    // Amounts in a currency the form does not offer would be recorded as euro: none of them is taken over.
+    expect(applied.form).toMatchObject({ operatorId: '', currency: 'EUR', commissionType: '', commissionAmount: null });
+    expect(applied.review).toEqual(['operatorName', 'operatorTotal', 'currency', 'commission']);
+    expect(applied.unsupportedCurrency).toBe('BGN');
+
+    const priced = applyDraft(emptyForm(), [], {
+      ...nothing, currency: 'PLN', operatorTotal: 2000, customerSaleAmount: 2300,
+      commission: { type: 'Percent', rate: 7, base: 'OperatorTotal', amount: null },
+      installments: [{ label: 'Deposit', amount: 600, dueDate: '2026-11-20' }],
+    });
+    expect(priced.form).toMatchObject({ operatorTotal: null, customerSale: null, currency: 'EUR', commissionType: 'Percent', commissionRate: 7 });
+    expect(priced.rows).toEqual([]);
+    expect(priced.review).toEqual(['operatorTotal', 'currency', 'installments']);
+  });
+
+  it('says so when the document held nothing', () => {
+    expect(applyDraft(emptyForm(), [], nothing).empty).toBe(true);
   });
 });
