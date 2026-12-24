@@ -1,5 +1,5 @@
 @if (loaded.error()) {
-  <ui-page-header [title]="'bookingDetail.title' | t" [crumbs]="[{ label: ('nav.bookings' | t), link: '/agency/bookings' }, { label: ('bookingDetail.notFoundCrumb' | t) }]" />
+  <ui-page-header [title]="'bookingDetail.title' | t" [crumbs]="[{ label: ('nav.onlineBookings' | t), link: '/agency/bookings' }, { label: ('bookingDetail.notFoundCrumb' | t) }]" />
   <ui-empty-state tone="error" icon="alert-circle" [title]="'bookingDetail.loadFailedTitle' | t" [description]="'bookingDetail.loadFailedText' | t">
     <button type="button" uiButton size="sm" (click)="loaded.reload()">{{ 'common.retry' | t }}</button>
   </ui-empty-state>
@@ -7,7 +7,7 @@
   <ui-page-header
     [title]="b.ref"
     tabular
-    [crumbs]="[{ label: ('nav.bookings' | t), link: '/agency/bookings' }, { label: b.ref }]"
+    [crumbs]="[{ label: ('nav.onlineBookings' | t), link: '/agency/bookings' }, { label: b.ref }]"
     [sub]="subtitle()"
   >
     <ui-status-chip status [status]="b.status" />

@@ -28,6 +28,13 @@
   font-size: 24px !important;
 }
 
+.figures__done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ok);
+}
+
 .detail {
   display: flex;
   flex-wrap: wrap;

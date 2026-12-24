@@ -1,11 +1,12 @@
-import { Component, computed, effect, inject, input, resource, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, computed, effect, inject, input, resource, signal, viewChild } from '@angular/core';
+import { FormsModule, NgForm } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
   CommissionBase, CommissionRequest, CommissionType, LedgerContractDraftDto, LedgerReservationDto, LedgerReservationStatus,
   SaveLedgerReservationRequest,
 } from '../../../core/api.types';
 import { AuthService } from '../../../core/auth.service';
+import { formatDate, formatMoney } from '../../../core/format';
 import { MessageKey, t } from '../../../core/i18n/i18n';
 import { localizedProblem, problemCode } from '../../../core/problem';
 import { MoneyPipe } from '../../../shared/pipes/money.pipe';
@@ -14,6 +15,8 @@ import {
   Banner, ButtonDirective, Card, Crumb, EmptyState, Field, Icon, InputDirective, PageHeader, Sheet, Skeleton,
   ToastService,
 } from '../../../shared/ui';
+import { DateField } from '../../../shared/ui/date-field/date-field';
+import { MoneyField } from '../../../shared/ui/money-field/money-field';
 import { LedgerApi } from './ledger-api';
 import {
   CURRENCIES, ScheduleRow, isoToday, previewCommission, scheduleValid, toInstallments,
@@ -69,6 +72,68 @@ export function commissionOf(form: FormModel): CommissionRequest | null {
     ? { type: 'Fixed', rate: null, base: 'Manual', amount: form.commissionAmount }
     : { type: 'Percent', rate: form.commissionRate, base: form.commissionBase, amount: null };
 }
+
+/** What can be changed on an existing reservation, as the user sees it; the commission is one item. */
+export const CONFLICT_KEYS = [
+  'operatorId', 'reference', 'holderName', 'bookedOn', 'travelStart', 'travelEnd', 'operatorTotal', 'currency',
+  'customerSale', 'commission', 'notes',
+] as const;
+export type ConflictKey = typeof CONFLICT_KEYS[number];
+
+const COMMISSION_KEYS = ['commissionType', 'commissionRate', 'commissionBase', 'commissionAmount'] as const;
+
+function valueOf(form: FormModel, key: ConflictKey): string {
+  return key === 'commission'
+    ? COMMISSION_KEYS.map(k => String(form[k] ?? '')).join('|')
+    : String(form[key] ?? '').trim();
+}
+
+/**
+ * After a version conflict: what someone else changed since the user opened the form (`before` →
+ * `theirs`) and the user's form does not already say. Their own edits are never part of it.
+ */
+export function conflictKeys(before: FormModel, theirs: FormModel, mine: FormModel): ConflictKey[] {
+  return CONFLICT_KEYS.filter(k => valueOf(theirs, k) !== valueOf(before, k) && valueOf(theirs, k) !== valueOf(mine, k));
+}
+
+/**
+ * Three-way merge after a conflict: what only the other person changed is taken over, what only the
+ * user changed stays. Items both changed differently are left as the user typed them, for the user
+ * to decide (see conflictKeys).
+ */
+export function mergeAfterConflict(
+  before: FormModel, theirs: FormModel, mine: FormModel, locked: readonly ConflictKey[] = [],
+): { form: FormModel; taken: ConflictKey[]; reverted: ConflictKey[] } {
+  // Items the user may no longer change (a payment arrived meanwhile) go back to what is recorded.
+  const reverted = locked.filter(k => valueOf(theirs, k) !== valueOf(mine, k));
+  const taken = CONFLICT_KEYS.filter(k => !locked.includes(k)
+    && valueOf(theirs, k) !== valueOf(before, k) && valueOf(mine, k) === valueOf(before, k));
+  const form = [...reverted, ...taken].reduce((f, key) => takeTheirs(f, theirs, key), mine);
+  return { form, taken, reverted };
+}
+
+/** What an existing reservation's form lets the user change once payments are recorded. */
+export function lockedByPayments(hasPayments: boolean, isAdmin: boolean): ConflictKey[] {
+  if (!hasPayments) return [];
+  return isAdmin ? ['currency'] : ['currency', 'operatorTotal', 'operatorId'];
+}
+
+/** The user's form with one item taken from what is recorded now. */
+export function takeTheirs(mine: FormModel, theirs: FormModel, key: ConflictKey): FormModel {
+  if (key !== 'commission') return { ...mine, [key]: theirs[key] };
+  return {
+    ...mine,
+    commissionType: theirs.commissionType, commissionRate: theirs.commissionRate,
+    commissionBase: theirs.commissionBase, commissionAmount: theirs.commissionAmount,
+  };
+}
+
+const CONFLICT_LABELS: Record<ConflictKey, MessageKey> = {
+  operatorId: 'ledger.form.operator', reference: 'ledger.form.reference', holderName: 'ledger.form.holder',
+  bookedOn: 'ledger.form.bookedOn', travelStart: 'ledger.form.travelStart', travelEnd: 'ledger.form.travelEnd',
+  operatorTotal: 'ledger.form.operatorTotal', currency: 'ledger.form.currency', customerSale: 'ledger.form.customerSale',
+  commission: 'ledger.form.sectionCommission', notes: 'ledger.form.notes',
+};
 
 /** The draft's field names; anything else in `reviewFields` is ignored. */
 export const DRAFT_FIELDS = [
@@ -144,8 +209,8 @@ export function applyDraft(current: FormModel, rows: ScheduleRow[], draft: Ledge
   selector: 'app-ledger-reservation-form',
   imports: [
     FormsModule, RouterLink, MoneyPipe, TPipe,
-    Banner, ButtonDirective, Card, EmptyState, Field, Icon, InputDirective, PageHeader, Sheet, Skeleton,
-    LedgerScheduleEditor,
+    Banner, ButtonDirective, Card, DateField, EmptyState, Field, Icon, InputDirective, MoneyField, PageHeader, Sheet,
+    Skeleton, LedgerScheduleEditor,
   ],
   templateUrl: './reservation-form.html',
   styleUrl: './reservation-form.scss',
@@ -190,6 +255,16 @@ export class LedgerReservationForm {
   protected readonly loadedExisting = computed(() => (this.existing.hasValue() ? this.existing.value() : undefined));
   protected readonly operatorList = computed(() => (this.operators.hasValue() ? this.operators.value() ?? [] : []));
 
+  /** The recorded values the form was opened with; a conflict is measured against them. */
+  private opened: FormModel | null = null;
+  private appliedId: string | null = null;
+  /** Set after a version conflict: what was recorded before and what is recorded now. */
+  protected readonly conflict = signal<
+    { stale: boolean; before: FormModel; theirs: FormModel; taken: string; locked: string; differed: boolean } | null
+  >(null);
+  /** The main form: a field holding text the portal could not read keeps it invalid. */
+  private readonly mainForm = viewChild<NgForm>('mainForm');
+
   protected readonly operatorSheet = signal(false);
   protected operatorName = '';
   protected readonly operatorError = signal<string | null>(null);
@@ -203,8 +278,12 @@ export class LedgerReservationForm {
 
   constructor() {
     effect(() => {
+      // Filled once per reservation: a later reload (after a conflict) must not overwrite what the user typed.
       const existing = this.loadedExisting();
-      if (existing) this.form = formOf(existing);
+      if (!existing || existing.id === this.appliedId) return;
+      this.appliedId = existing.id;
+      this.form = formOf(existing);
+      this.opened = formOf(existing);
     });
   }
 
@@ -233,7 +312,46 @@ export class LedgerReservationForm {
     return !!f.operatorId && !!f.reference.trim() && !!f.holderName.trim() && !!f.bookedOn && !!f.travelStart
       && f.operatorTotal !== null && f.operatorTotal >= 0
       && (!this.needsReason || !!f.reason.trim())
-      && (this.id() !== undefined || scheduleValid(this.rows()));
+      && (this.id() !== undefined || scheduleValid(this.rows()))
+      && !this.mainForm()?.invalid;
+  }
+
+  protected conflictRows(): { key: ConflictKey; label: string; theirs: string; mine: string }[] {
+    const conflict = this.conflict();
+    if (!conflict) return [];
+    return conflictKeys(conflict.before, conflict.theirs, this.form).map(key => ({
+      key,
+      label: t(CONFLICT_LABELS[key]),
+      theirs: this.describe(conflict.theirs, key),
+      mine: this.describe(this.form, key),
+    }));
+  }
+
+  protected takeTheirs(key: ConflictKey): void {
+    const conflict = this.conflict();
+    if (conflict) this.form = takeTheirs(this.form, conflict.theirs, key);
+  }
+
+  protected takeAllTheirs(): void {
+    for (const row of this.conflictRows()) this.takeTheirs(row.key);
+  }
+
+  private describe(f: FormModel, key: ConflictKey): string {
+    switch (key) {
+      case 'operatorId': {
+        const existing = this.loadedExisting();
+        return this.operatorList().find(o => o.id === f.operatorId)?.name
+          ?? (existing?.tourOperatorId === f.operatorId ? existing.tourOperatorName : '—');
+      }
+      case 'bookedOn': case 'travelStart': case 'travelEnd': return formatDate(f[key] || null);
+      case 'operatorTotal': case 'customerSale': return formatMoney(f[key], f.currency);
+      case 'commission':
+        if (f.commissionType === '') return t('ledger.form.commissionNone');
+        return f.commissionType === 'Fixed'
+          ? `${t('ledger.form.commissionFixed')} ${formatMoney(f.commissionAmount, f.currency)}`
+          : `${f.commissionRate ?? '—'}% · ${t(f.commissionBase === 'CustomerSale' ? 'ledger.form.baseCustomerSale' : 'ledger.form.baseOperatorTotal')}`;
+      default: return String(f[key] ?? '').trim() || '—';
+    }
   }
 
   /** An archived operator is not offered for new bookings but must still show on its old ones. */
@@ -295,6 +413,38 @@ export class LedgerReservationForm {
     }
   }
 
+  /**
+   * After a refused save the form shows what is recorded now without losing what the user typed.
+   * When someone else saved first, their version becomes the one this form saves against (so the
+   * next attempt is not refused again) and their changes are merged in or listed. Either way, fields
+   * a payment recorded meanwhile has locked go back to the recorded value, or every retry would fail.
+   */
+  private async refreshKeepingEdits(id: string, err: unknown): Promise<void> {
+    const stale = problemCode(err) === 'stale_version';
+    try {
+      const fresh = await this.api.get(id);
+      const theirs = formOf(fresh);
+      const before = stale ? this.opened ?? theirs : theirs;
+      const paid = fresh.payments.some(p => !p.isVoided);
+      const merged = mergeAfterConflict(before, theirs, this.form, lockedByPayments(paid, this.isAdmin()));
+      const names = (keys: ConflictKey[]) => keys.map(k => t(CONFLICT_LABELS[k])).join(', ');
+      this.form = { ...merged.form, reason: this.form.reason };
+      this.conflict.set(stale || merged.reverted.length > 0
+        ? {
+          stale, before, theirs,
+          taken: names(merged.taken),
+          locked: names(merged.reverted),
+          differed: conflictKeys(before, theirs, merged.form).length > 0,
+        }
+        : null);
+      this.opened = theirs;
+      this.existing.set(fresh);
+      this.error.set(stale ? null : localizedProblem(err));
+    } catch {
+      this.error.set(localizedProblem(err));
+    }
+  }
+
   protected async addOperator(): Promise<void> {
     this.operatorError.set(null);
     try {
@@ -346,11 +496,12 @@ export class LedgerReservationForm {
         attached = await this.api.uploadDocument(saved.id, contract, 'OperatorContract').then(() => true, () => false);
       }
       this.toasts.show(attached ? t('ledger.form.saved', { reference: saved.reference }) : t('ledger.import.attachFailed'));
+      this.conflict.set(null);
       await this.router.navigate(['/agency/ledger/reservations', saved.id]);
     } catch (err) {
-      this.error.set(localizedProblem(err));
-      // Someone else saved first: take their version so the next attempt is not refused again.
-      if (problemCode(err) === 'stale_version') this.existing.reload();
+      const existing = this.loadedExisting();
+      if (existing) await this.refreshKeepingEdits(existing.id, err);
+      else this.error.set(localizedProblem(err));
     } finally {
       this.busy.set(false);
     }

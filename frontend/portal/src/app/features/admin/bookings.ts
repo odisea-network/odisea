@@ -11,6 +11,7 @@ import {
   ButtonDirective, Card, Deadline, EmptyState, Icon, InputDirective, PageHeader, Pager, Pill, Skeleton, StatusChip,
   bookingStatusLabel,
 } from '../../shared/ui';
+import { DateField } from '../../shared/ui/date-field/date-field';
 
 export const BOOKING_STATUSES = [
   'Draft', 'PriceConfirmed', 'PendingConfirmation', 'AwaitingPayment',
@@ -22,7 +23,7 @@ export const BOOKING_STATUSES = [
   selector: 'app-admin-bookings',
   imports: [
     FormsModule, RouterLink, MoneyPipe, OdDatePipe, TPipe,
-    ButtonDirective, Card, Deadline, EmptyState, Icon, InputDirective, PageHeader, Pager, Pill, Skeleton, StatusChip,
+    ButtonDirective, Card, DateField, Deadline, EmptyState, Icon, InputDirective, PageHeader, Pager, Pill, Skeleton, StatusChip,
   ],
   templateUrl: './bookings.html',
   styleUrl: './bookings.scss',

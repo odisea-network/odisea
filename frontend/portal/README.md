@@ -43,8 +43,13 @@ src/
                  instalments), reservations (search, status, operator and due-date views, paged by
                  the API), reservation-form (new / edit, deposit-percentage helper), schedule-editor
                  (the instalment rows, shared by the form and the reservation page),
-                 reservation-detail (figures, schedule, payments with void for the agency admin,
-                 commission, documents, history), documents (upload / download / delete), operators,
+                 reservation-detail (figures, the one next action by state: record a payment, mark
+                 the commission received, complete; schedule, payments with void in a row menu for
+                 the agency admin, commission, documents, history), reservation-form keeps the user's
+                 edits after a refused save (version conflict: three-way merge, both-changed fields
+                 listed; fields a payment locked meanwhile go back to the recorded value) and blocks
+                 saving while a date or amount field holds text it could not read,
+                 documents (upload / download / delete), operators,
                  ledger-api (the endpoints), ledger.model (pure helpers: schedule maths, labels)
       admin/     dashboard (Today: KPIs, attention queue, period figures, top agencies from
                  /api/v1/admin/dashboard), bookings oversight over /api/v1/admin/bookings: filtered, paged list across agencies;
@@ -88,7 +93,15 @@ figures, one primary action per view, status never carried by colour alone). Rul
   (label + hint/error, `for` the control id), `ui-status-chip` (icon + label per booking status),
   `ui-pill`, `ui-banner`, `ui-deadline` (absolute + relative, urgency by words), `ui-timeline`,
   `ui-progress`, `ui-masked` (reveal on click), `ui-segmented`, `ui-pager`, `ui-skeleton`,
-  `ui-empty-state`, `ui-icon` (inline stroke icons from `icon/icons.ts`).
+  `ui-empty-state`, `ui-icon` (inline stroke icons from `icon/icons.ts`), `ui-menu` with
+  `button[uiMenuItem]` (a row's secondary and corrective actions behind a "⋯" button).
+- **One date field and one money field for every form:** `ui-date-field` (typed `дд.мм.гггг` or
+  picked from a Monday-first calendar, weekday shown, `min`/`max`; model value an ISO date, `''`
+  when empty) and `ui-money-field` (comma or dot decimals, the currency inside the field, refuses
+  ambiguous input such as `1.500` rather than guessing; model value a number or `null`). Both are
+  `ngModel` controls with their own validators; give them `inputId` for `ui-field for`. Never use a
+  native `type="date"` or a `type="number"` for money. Import them from their own files, not from
+  `shared/ui/index.ts`: through the barrel they would pull `@angular/forms` into the initial bundle.
 - **Feedback:** `ToastService.show()` for confirmations after an action; `DialogService.confirm()`
   (native `<dialog>`, optional required reason and restated facts) instead of `window.confirm`.
   Both hosts are mounted once in the app root.

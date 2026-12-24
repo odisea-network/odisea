@@ -68,7 +68,7 @@
                 <input uiInput id="ln{{ i }}" name="ln{{ i }}" [(ngModel)]="p.lastName" autocomplete="off" />
               </ui-field>
               <ui-field [label]="'book.birthDate' | t" [for]="'bd' + i">
-                <input uiInput id="bd{{ i }}" name="bd{{ i }}" type="date" [(ngModel)]="p.birthDate" [max]="ctx.checkIn" />
+                <ui-date-field [inputId]="'bd' + i" [name]="'bd' + i" [(ngModel)]="p.birthDate" [max]="ctx.checkIn" twoDigitYears="past" />
               </ui-field>
               <ui-field [label]="'book.nationality' | t" [for]="'nat' + i" [hint]="'book.nationalityHint' | t">
                 <input uiInput id="nat{{ i }}" name="nat{{ i }}" [(ngModel)]="p.nationality" maxlength="2" placeholder="BG" />
@@ -90,7 +90,7 @@
                 <input uiInput id="dc{{ i }}" name="dc{{ i }}" [(ngModel)]="p.documentIssuingCountry" maxlength="2" placeholder="BG" />
               </ui-field>
               <ui-field [label]="'book.expiry' | t" [for]="'de' + i" [hint]="'book.expiryHint' | t">
-                <input uiInput id="de{{ i }}" name="de{{ i }}" type="date" [(ngModel)]="p.documentExpiryDate" [min]="ctx.checkOut" />
+                <ui-date-field [inputId]="'de' + i" [name]="'de' + i" [(ngModel)]="p.documentExpiryDate" [min]="ctx.checkOut" twoDigitYears="future" />
               </ui-field>
             </div>
 

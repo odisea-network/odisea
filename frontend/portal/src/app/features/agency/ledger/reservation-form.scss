@@ -72,3 +72,37 @@
   gap: 8px;
   margin-top: 10px;
 }
+
+.conflict {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in oklab, var(--warn) 35%, transparent);
+  border-radius: var(--r-md);
+  background: var(--warn-bg);
+
+  p {
+    margin: 0;
+  }
+
+  .tw {
+    border-radius: var(--r-sm);
+    background: #fff;
+  }
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--warn);
+  }
+
+  &__all {
+    display: flex;
+    justify-content: flex-end;
+  }
+}

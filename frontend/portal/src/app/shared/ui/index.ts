@@ -13,6 +13,7 @@ export { InputDirective } from './input/input.directive';
 export { Kpi } from './kpi/kpi';
 export { Markdown } from './markdown/markdown';
 export { Masked } from './masked/masked';
+export { Menu, MenuItem } from './menu/menu';
 export { NextStep } from './next-step/next-step';
 export { PageHeader } from './page-header/page-header';
 export type { Crumb } from './page-header/page-header';
@@ -31,3 +32,6 @@ export { Timeline } from './timeline/timeline';
 export type { TimelineItem } from './timeline/timeline';
 export { ToastHost } from './toast/toast-host';
 export { ToastService } from './toast/toast.service';
+
+// Form controls that depend on @angular/forms (date-field, money-field) are imported from their own
+// files, never from here: through this barrel they pull the forms package into the initial bundle.

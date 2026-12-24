@@ -175,16 +175,16 @@
   </ui-card>
 
   <ui-sheet [(open)]="editOpen" [title]="'agencyDetail.editTitle' | t">
-    <form id="edit-agency" (ngSubmit)="saveEdit()">
+    <form id="edit-agency" #editForm="ngForm" (ngSubmit)="editForm.valid && saveEdit()">
       <ui-field [label]="'agencies.name' | t" for="ed-name"><input uiInput id="ed-name" name="name" [(ngModel)]="edit.name" required maxlength="200" /></ui-field>
       <div class="two">
         <ui-field [label]="'agencies.country' | t" for="ed-country" [hint]="'agencies.countryHint' | t"><input uiInput id="ed-country" name="country" [(ngModel)]="edit.country" maxlength="2" /></ui-field>
-        <ui-field [label]="'agencies.creditLimit' | t" for="ed-credit" hint="EUR"><input uiInput id="ed-credit" name="creditLimit" type="number" min="0" step="100" class="m" [(ngModel)]="edit.creditLimit" /></ui-field>
+        <ui-field [label]="'agencies.creditLimit' | t" for="ed-credit"><ui-money-field inputId="ed-credit" name="creditLimit" currency="EUR" [min]="0" [(ngModel)]="edit.creditLimit" required /></ui-field>
       </div>
       <ui-field [label]="'agencies.contactEmail' | t" for="ed-email" optional><input uiInput id="ed-email" name="contactEmail" type="email" [(ngModel)]="edit.contactEmail" /></ui-field>
     </form>
     <button sheetActions type="button" uiButton (click)="editOpen.set(false)">{{ 'common.cancel' | t }}</button>
-    <button sheetActions type="submit" form="edit-agency" uiButton="primary" [disabled]="busy()">{{ 'common.save' | t }}</button>
+    <button sheetActions type="submit" form="edit-agency" uiButton="primary" [disabled]="busy() || editForm.invalid">{{ 'common.save' | t }}</button>
   </ui-sheet>
 
   <ui-sheet [(open)]="billingOpen" [title]="'agencyDetail.billing' | t" [sub]="'agencyDetail.billingSub' | t">

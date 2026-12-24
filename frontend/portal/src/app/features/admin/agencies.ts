@@ -13,6 +13,7 @@ import {
   Banner, ButtonDirective, Card, EmptyState, Field, Icon, InputDirective, PageHeader, Pill, SegmentOption,
   Segmented, Sheet, Skeleton, ToastService,
 } from '../../shared/ui';
+import { MoneyField } from '../../shared/ui/money-field/money-field';
 
 type View = 'all' | 'active' | 'suspended';
 
@@ -25,8 +26,8 @@ export function agencyInitials(name: string): string {
   selector: 'app-admin-agencies',
   imports: [
     FormsModule, RouterLink, MoneyPipe, OdDatePipe, TPipe,
-    Banner, ButtonDirective, Card, EmptyState, Field, Icon, InputDirective, PageHeader, Pill, Segmented, Sheet,
-    Skeleton,
+    Banner, ButtonDirective, Card, EmptyState, Field, Icon, InputDirective, MoneyField, PageHeader, Pill, Segmented,
+    Sheet, Skeleton,
   ],
   templateUrl: './agencies.html',
   styleUrl: './agencies.scss',

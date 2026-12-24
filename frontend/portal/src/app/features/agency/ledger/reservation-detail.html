@@ -9,9 +9,23 @@
   <ui-page-header [title]="r.reference" [sub]="r.tourOperatorName + ' · ' + r.holderName" [crumbs]="crumbs" tabular>
     <ui-pill status [tone]="statusTone(r.status)">{{ statusLabel(r.status) }}</ui-pill>
     <a actions uiButton [routerLink]="['/agency/ledger/reservations', r.id, 'edit']"><ui-icon name="pencil" />{{ 'ledger.detail.edit' | t }}</a>
-    <button actions type="button" uiButton="primary" (click)="openPayment(r)" [disabled]="busy()">
-      <ui-icon name="plus" />{{ 'ledger.detail.recordPayment' | t }}
-    </button>
+    @if (primary() === 'payment') {
+      <button actions type="button" uiButton="primary" (click)="openPayment(r)" [disabled]="busy()">
+        <ui-icon name="plus" />{{ 'ledger.detail.recordPayment' | t }}
+      </button>
+    } @else if (primary() === 'commission') {
+      <button actions type="button" uiButton="primary" (click)="markCommissionReceived(r)" [disabled]="busy()">
+        <ui-icon name="check" />{{ 'ledger.detail.markCommission' | t }}
+      </button>
+    } @else if (primary() === 'confirm') {
+      <button actions type="button" uiButton="primary" (click)="changeStatus(r, confirmAction)" [disabled]="busy()">
+        <ui-icon name="check" />{{ 'ledger.detail.markConfirmed' | t }}
+      </button>
+    } @else if (primary() === 'complete') {
+      <button actions type="button" uiButton="primary" (click)="complete(r)" [disabled]="busy()">
+        <ui-icon name="check-circle" />{{ 'ledger.detail.markCompleted' | t }}
+      </button>
+    }
   </ui-page-header>
 
   @if (error(); as message) {
@@ -28,15 +42,19 @@
     <dl class="figures">
       <div><dt>{{ 'ledger.detail.total' | t }}</dt><dd class="m">{{ r.operatorTotal | money: r.currency }}</dd></div>
       <div><dt>{{ 'ledger.detail.paid' | t }}</dt><dd class="m">{{ r.paidTotal | money: r.currency }}</dd></div>
-      <div><dt>{{ 'ledger.detail.outstanding' | t }}</dt><dd class="m figures__main">{{ r.outstanding | money: r.currency }}</dd></div>
-      <div>
-        <dt>{{ 'ledger.detail.overdue' | t }}</dt>
-        <dd class="m" [class.u-over]="r.overdueAmount > 0">{{ r.overdueAmount | money: r.currency }}</dd>
-      </div>
-      <div>
-        <dt>{{ 'ledger.detail.nextDue' | t }}</dt>
-        <dd class="num">{{ r.nextDueDate ? (r.nextDueDate | odDate) : ('ledger.detail.noDue' | t) }}</dd>
-      </div>
+      @if (paidInFull()) {
+        <div><dt>{{ 'ledger.detail.outstanding' | t }}</dt><dd class="figures__done"><ui-icon name="check-circle" />{{ 'ledger.detail.paidInFull' | t }}</dd></div>
+      } @else {
+        <div><dt>{{ 'ledger.detail.outstanding' | t }}</dt><dd class="m figures__main">{{ r.outstanding | money: r.currency }}</dd></div>
+        <div>
+          <dt>{{ 'ledger.detail.overdue' | t }}</dt>
+          <dd class="m" [class.u-over]="r.overdueAmount > 0">{{ r.overdueAmount | money: r.currency }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'ledger.detail.nextDue' | t }}</dt>
+          <dd class="num">{{ r.nextDueDate ? (r.nextDueDate | odDate) : ('ledger.detail.noDue' | t) }}</dd>
+        </div>
+      }
     </dl>
   </ui-card>
 
@@ -89,6 +107,11 @@
       </ui-card>
 
       <ui-card [title]="'ledger.detail.paymentsTitle' | t" flush>
+        @if (primary() !== 'payment') {
+          <button cardActions type="button" uiButton size="sm" (click)="openPayment(r)" [disabled]="busy()">
+            <ui-icon name="plus" />{{ 'ledger.detail.recordPayment' | t }}
+          </button>
+        }
         @if (r.payments.length === 0) {
           <p class="small muted pad">{{ 'ledger.detail.paymentsEmpty' | t }}</p>
         } @else {
@@ -122,9 +145,11 @@
                       @if (p.isVoided) {
                         <ui-pill tone="bad">{{ 'ledger.detail.voided' | t }}</ui-pill>
                       } @else if (isAdmin()) {
-                        <button type="button" uiButton="danger-quiet" size="sm" (click)="voidPayment(r, p)" [disabled]="busy()">
-                          {{ 'ledger.detail.void' | t }}
-                        </button>
+                        <ui-menu [label]="'ledger.detail.paymentMenu' | t: { date: (p.paidOn | odDate) }">
+                          <button uiMenuItem danger (click)="voidPayment(r, p)" [disabled]="busy()">
+                            <ui-icon name="slash-circle" size="sm" />{{ 'ledger.detail.voidConfirm' | t }}
+                          </button>
+                        </ui-menu>
                       }
                     </td>
                   </tr>
@@ -176,7 +201,7 @@
           </dl>
           <form class="received" (ngSubmit)="saveReceived(r)">
             <ui-field [label]="'ledger.detail.receivedAmount' | t" for="ld-received">
-              <input uiInput size="sm" id="ld-received" name="received" type="number" min="0" step="0.01" class="m"
+              <ui-money-field size="sm" inputId="ld-received" name="received" [currency]="r.currency" [min]="0"
                 [ngModel]="receivedDraft ?? c.receivedAmount" (ngModelChange)="receivedDraft = $event" />
             </ui-field>
             <button type="submit" uiButton size="sm" [disabled]="busy() || receivedDraft === null">{{ 'ledger.detail.saveReceived' | t }}</button>
@@ -211,14 +236,14 @@
       @if (paymentError(); as message) {
         <ui-banner tone="bad">{{ message }}</ui-banner>
       }
-      <ui-field [label]="('ledger.payment.amount' | t) + ' (' + r.currency + ')'" for="ld-amount">
-        <input uiInput id="ld-amount" name="amount" type="number" min="0.01" step="0.01" class="m" [(ngModel)]="payment.amount" required />
+      <ui-field [label]="'ledger.payment.amount' | t" for="ld-amount">
+        <ui-money-field inputId="ld-amount" name="amount" [currency]="r.currency" [min]="0.01" [(ngModel)]="payment.amount" required />
       </ui-field>
       @if (overpayBy(r) > 0) {
         <ui-banner tone="warn">{{ 'ledger.payment.overpayWarning' | t: { amount: (overpayBy(r) | money: r.currency) } }}</ui-banner>
       }
       <ui-field [label]="'ledger.payment.paidOn' | t" for="ld-paid-on">
-        <input uiInput id="ld-paid-on" name="paidOn" type="date" [max]="today" [(ngModel)]="payment.paidOn" required />
+        <ui-date-field inputId="ld-paid-on" name="paidOn" [max]="today" [(ngModel)]="payment.paidOn" required />
       </ui-field>
       <ui-field [label]="'ledger.payment.method' | t" for="ld-method">
         <select uiInput id="ld-method" name="method" [(ngModel)]="payment.method">
