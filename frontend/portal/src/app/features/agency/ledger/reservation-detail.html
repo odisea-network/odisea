@@ -218,7 +218,7 @@
         <ui-banner tone="warn">{{ 'ledger.payment.overpayWarning' | t: { amount: (overpayBy(r) | money: r.currency) } }}</ui-banner>
       }
       <ui-field [label]="'ledger.payment.paidOn' | t" for="ld-paid-on">
-        <input uiInput id="ld-paid-on" name="paidOn" type="date" [max]="today" [(ngModel)]="payment.paidOn" required />
+        <ui-date-field inputId="ld-paid-on" name="paidOn" [max]="today" [(ngModel)]="payment.paidOn" required />
       </ui-field>
       <ui-field [label]="'ledger.payment.method' | t" for="ld-method">
         <select uiInput id="ld-method" name="method" [(ngModel)]="payment.method">

@@ -4,14 +4,14 @@
     <input uiInput size="sm" type="number" min="0" max="100" step="1" class="m split__pct" name="depositPercent"
       [ngModel]="depositPercent()" (ngModelChange)="depositPercent.set($event)" [disabled]="disabled()" />
   </label>
-  <label class="split__field">
-    <span class="small muted">{{ 'ledger.schedule.depositDue' | t }}</span>
-    <input uiInput size="sm" type="date" name="depositDue" [ngModel]="depositDue()" (ngModelChange)="depositDue.set($event)" [disabled]="disabled()" />
-  </label>
-  <label class="split__field">
-    <span class="small muted">{{ 'ledger.schedule.balanceDue' | t }}</span>
-    <input uiInput size="sm" type="date" name="balanceDue" [ngModel]="balanceDue()" (ngModelChange)="balanceDue.set($event)" [disabled]="disabled()" />
-  </label>
+  <div class="split__field">
+    <span class="small muted" aria-hidden="true">{{ 'ledger.schedule.depositDue' | t }}</span>
+    <ui-date-field size="sm" name="depositDue" [ariaLabel]="'ledger.schedule.depositDue' | t" [ngModel]="depositDue()" (ngModelChange)="depositDue.set($event)" [disabled]="disabled()" />
+  </div>
+  <div class="split__field">
+    <span class="small muted" aria-hidden="true">{{ 'ledger.schedule.balanceDue' | t }}</span>
+    <ui-date-field size="sm" name="balanceDue" [ariaLabel]="'ledger.schedule.balanceDue' | t" [ngModel]="balanceDue()" (ngModelChange)="balanceDue.set($event)" [disabled]="disabled()" />
+  </div>
   <button type="button" uiButton size="sm" (click)="split()" [disabled]="!canSplit()">{{ 'ledger.schedule.split' | t }}</button>
 </div>
 
@@ -36,7 +36,7 @@
         <input uiInput size="sm" type="number" min="0.01" step="0.01" class="m r" [name]="'inst-amount-' + $index"
           [attr.aria-label]="'ledger.schedule.amount' | t" [invalid]="(row.amount ?? 0) <= 0"
           [ngModel]="row.amount" (ngModelChange)="patch($index, { amount: $event })" [disabled]="disabled()" />
-        <input uiInput size="sm" type="date" [name]="'inst-due-' + $index" [attr.aria-label]="'ledger.schedule.dueDate' | t"
+        <ui-date-field size="sm" [name]="'inst-due-' + $index" [ariaLabel]="'ledger.schedule.dueDate' | t"
           [invalid]="!row.dueDate" [ngModel]="row.dueDate" (ngModelChange)="patch($index, { dueDate: $event })" [disabled]="disabled()" />
         <button type="button" uiButton="ghost" size="sm" iconOnly [attr.aria-label]="'ledger.schedule.remove' | t"
           (click)="remove($index)" [disabled]="disabled()">

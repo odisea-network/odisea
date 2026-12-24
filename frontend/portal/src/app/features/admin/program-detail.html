@@ -168,8 +168,8 @@
   <ui-sheet [(open)]="departureOpen" [title]="'programEditor.departureTitle' | t" [sub]="'programEditor.departureSub' | t">
     <form id="add-departure" (ngSubmit)="addDeparture()">
       <div class="two">
-        <ui-field [label]="'programEditor.departure' | t" for="dp-start"><input uiInput id="dp-start" name="startDate" type="date" [(ngModel)]="departure.startDate" required /></ui-field>
-        <ui-field [label]="'programEditor.colReturn' | t" for="dp-end" [hint]="nights() > 0 ? ('common.nights' | t: { n: nights() }) : ('programEditor.afterDeparture' | t)"><input uiInput id="dp-end" name="endDate" type="date" [(ngModel)]="departure.endDate" [min]="departure.startDate" required /></ui-field>
+        <ui-field [label]="'programEditor.departure' | t" for="dp-start"><ui-date-field inputId="dp-start" name="startDate" [(ngModel)]="departure.startDate" required /></ui-field>
+        <ui-field [label]="'programEditor.colReturn' | t" for="dp-end" [hint]="nights() > 0 ? ('common.nights' | t: { n: nights() }) : ('programEditor.afterDeparture' | t)"><ui-date-field inputId="dp-end" name="endDate" [(ngModel)]="departure.endDate" [min]="departure.startDate" required /></ui-field>
       </div>
       <ui-field [label]="'programEditor.transportNote' | t" for="dp-transport" optional [hint]="'programEditor.transportNoteHint' | t"><input uiInput id="dp-transport" name="transportNote" [(ngModel)]="departure.transportNote" maxlength="500" [placeholder]="'programEditor.transportNotePlaceholder' | t" /></ui-field>
     </form>

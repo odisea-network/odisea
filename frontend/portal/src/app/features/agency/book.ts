@@ -13,6 +13,7 @@ import {
   Banner, ButtonDirective, Card, Deadline, DialogService, EmptyState, Field, Icon, InputDirective,
   PageHeader, Skeleton, StatusChip,
 } from '../../shared/ui';
+import { DateField } from '../../shared/ui/date-field/date-field';
 import { BookingDraftService, DraftContext } from './booking-draft.service';
 import {
   PassengerForm, emptyPassenger, passengerTypeAt, toPassengerRequest, validatePassengers,
@@ -74,7 +75,7 @@ export function formFromPassenger(p: PassengerDto): PassengerForm {
   selector: 'app-agency-book',
   imports: [
     FormsModule, RouterLink, MoneyPipe, OdDatePipe, TPipe,
-    Banner, ButtonDirective, Card, Deadline, EmptyState, Field, Icon, InputDirective, PageHeader, Skeleton,
+    Banner, ButtonDirective, Card, DateField, Deadline, EmptyState, Field, Icon, InputDirective, PageHeader, Skeleton,
     StatusChip,
   ],
   templateUrl: './book.html',

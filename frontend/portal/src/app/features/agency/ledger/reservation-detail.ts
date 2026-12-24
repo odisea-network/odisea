@@ -15,6 +15,7 @@ import {
   Banner, ButtonDirective, Card, Crumb, DialogService, EmptyState, Field, Icon, InputDirective, PageHeader, Pill,
   Sheet, Skeleton, Timeline, ToastService,
 } from '../../../shared/ui';
+import { DateField } from '../../../shared/ui/date-field/date-field';
 import { LedgerDocuments } from './documents';
 import { LedgerApi } from './ledger-api';
 import {
@@ -50,7 +51,8 @@ export function suggestedPayment(r: Pick<LedgerReservationDto, 'installments' | 
   selector: 'app-ledger-reservation-detail',
   imports: [
     FormsModule, RouterLink, MoneyPipe, OdDatePipe, TPipe,
-    Banner, ButtonDirective, Card, EmptyState, Field, Icon, InputDirective, PageHeader, Pill, Sheet, Skeleton, Timeline,
+    Banner, ButtonDirective, Card, DateField, EmptyState, Field, Icon, InputDirective, PageHeader, Pill, Sheet, Skeleton,
+    Timeline,
     LedgerDocuments, LedgerScheduleEditor,
   ],
   templateUrl: './reservation-detail.html',

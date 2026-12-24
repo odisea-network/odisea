@@ -15,6 +15,7 @@ import {
   Banner, ButtonDirective, Card, DialogService, EmptyState, Field, Icon, InputDirective, PageHeader, Pill,
   SegmentOption, Segmented, Sheet, Skeleton, Switch, ToastService,
 } from '../../shared/ui';
+import { DateField } from '../../shared/ui/date-field/date-field';
 
 type KindView = 'all' | RuleKind;
 
@@ -50,7 +51,7 @@ function emptyRule(): SavePricingRuleRequest {
   selector: 'app-admin-pricing',
   imports: [
     FormsModule, OdDatePipe, TPipe,
-    Banner, ButtonDirective, Card, EmptyState, Field, Icon, InputDirective, PageHeader, Pill, Segmented, Sheet,
+    Banner, ButtonDirective, Card, DateField, EmptyState, Field, Icon, InputDirective, PageHeader, Pill, Segmented, Sheet,
     Skeleton, Switch,
   ],
   templateUrl: './pricing.html',

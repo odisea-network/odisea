@@ -14,12 +14,12 @@
         <option [value]="a.id">{{ a.name }}</option>
       }
     </select>
-    <label class="toolbar__range">
-      <span class="small muted">{{ 'adminBookings.checkIn' | t }}</span>
-      <input uiInput size="sm" type="date" [attr.aria-label]="'adminBookings.checkInFrom' | t" [ngModel]="from()" (ngModelChange)="filter(from, $event)" />
+    <div class="toolbar__range" role="group" [attr.aria-label]="'adminBookings.checkIn' | t">
+      <span class="small muted" aria-hidden="true">{{ 'adminBookings.checkIn' | t }}</span>
+      <ui-date-field size="sm" [ariaLabel]="'adminBookings.checkInFrom' | t" [ngModel]="from()" (ngModelChange)="filter(from, $event)" />
       <span class="small muted">–</span>
-      <input uiInput size="sm" type="date" [attr.aria-label]="'adminBookings.checkInTo' | t" [ngModel]="to()" (ngModelChange)="filter(to, $event)" />
-    </label>
+      <ui-date-field size="sm" [ariaLabel]="'adminBookings.checkInTo' | t" [ngModel]="to()" (ngModelChange)="filter(to, $event)" [min]="from()" />
+    </div>
     @if (hasFilters()) {
       <button type="button" uiButton="ghost" size="sm" (click)="clearFilters()">{{ 'adminBookings.clear' | t }}</button>
     }

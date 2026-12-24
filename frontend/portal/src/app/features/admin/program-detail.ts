@@ -15,6 +15,7 @@ import {
   Banner, ButtonDirective, Card, DialogService, EmptyState, Field, Icon, InputDirective, PageHeader, Pill, Sheet,
   Skeleton, TabOption, Tabs, ToastService,
 } from '../../shared/ui';
+import { DateField } from '../../shared/ui/date-field/date-field';
 import { MonthGrid, monthGrid, nightsBetween, shiftMonth } from './calendar';
 import {
   CONTENT_LIMITS, ContentDraft, ProgramTab, checkTitle, draftFrom, draftProblems, expectedDays, toRequest,
@@ -30,7 +31,7 @@ import { programStatusLabel, programTone } from './programs';
   selector: 'app-admin-program-detail',
   imports: [
     FormsModule, RouterLink, OdDatePipe, TPipe,
-    Banner, ButtonDirective, Card, EmptyState, Field, Icon, InputDirective, PageHeader, Pill, Sheet, Skeleton, Tabs,
+    Banner, ButtonDirective, Card, DateField, EmptyState, Field, Icon, InputDirective, PageHeader, Pill, Sheet, Skeleton, Tabs,
     AdminProgramReadiness, ProgramContentForm, ProgramGallery, ProgramItinerary,
   ],
   templateUrl: './program-detail.html',

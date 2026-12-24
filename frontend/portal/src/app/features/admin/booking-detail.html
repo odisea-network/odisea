@@ -113,7 +113,7 @@
             </div>
             <div class="payform__grid">
               <ui-field [label]="'adminBookingDetail.receivedOn' | t" for="pay-received">
-                <input uiInput id="pay-received" name="receivedOn" type="date" [(ngModel)]="paymentReceivedOn" required />
+                <ui-date-field inputId="pay-received" name="receivedOn" [(ngModel)]="paymentReceivedOn" required />
               </ui-field>
               <ui-field [label]="'adminBookingDetail.reference' | t" for="pay-ref" optional>
                 <input uiInput id="pay-ref" name="reference" class="mono" [(ngModel)]="paymentReference" maxlength="100" [placeholder]="'adminBookingDetail.referencePlaceholder' | t" />

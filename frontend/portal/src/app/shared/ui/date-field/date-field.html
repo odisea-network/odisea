@@ -1,0 +1,125 @@
+<div class="dt" [class.dt--sm]="size() === 'sm'" [class.dt--day]="weekday() !== null">
+  <input
+    #box
+    class="ui-inp dt__box"
+    [class.ui-inp--sm]="size() === 'sm'"
+    [class.ui-inp--error]="showInvalid()"
+    type="text"
+    inputmode="numeric"
+    autocomplete="off"
+    [attr.id]="inputId()"
+    [attr.placeholder]="placeholder"
+    [attr.aria-label]="ariaLabel()"
+    [attr.aria-required]="required() || null"
+    [attr.aria-invalid]="showInvalid() ? 'true' : null"
+    [attr.aria-describedby]="error() ? errorId + ' ' + hintId : hintId"
+    [attr.title]="size() === 'sm' ? error() : null"
+    [value]="text()"
+    [disabled]="disabled()"
+    (input)="onInput(box.value)"
+    (focus)="focused.set(true)"
+    (blur)="onBlur()"
+    (keydown)="onKeydown($event)"
+  />
+  @if (weekday(); as day) {
+    <span class="dt__day" aria-hidden="true">{{ day }}</span>
+  }
+  <button
+    #opener
+    type="button"
+    class="dt__btn"
+    tabindex="-1"
+    [attr.popovertarget]="popId"
+    [attr.aria-label]="'dateField.open' | t"
+    [attr.aria-expanded]="open()"
+    [disabled]="disabled()"
+  >
+    <ui-icon name="calendar" size="sm" />
+  </button>
+</div>
+<span class="sr-only" [id]="hintId">{{ 'dateField.keys' | t }}</span>
+@if (error(); as message) {
+  @if (size() === 'md') {
+    <span class="dt__err" [id]="errorId" role="alert">{{ message }}</span>
+  } @else {
+    <span class="sr-only" [id]="errorId">{{ message }}</span>
+  }
+}
+
+<div
+  #pop
+  popover="auto"
+  tabindex="-1"
+  class="cal"
+  role="dialog"
+  [id]="popId"
+  [attr.aria-label]="'dateField.dialog' | t"
+  (beforetoggle)="onBeforeToggle($event)"
+  (toggle)="onToggle($event)"
+>
+  @if (open()) {
+    <div class="cal__head">
+      <button type="button" class="cal__nav" [attr.aria-label]="'dateField.prevMonth' | t" (click)="shiftMonth(-1)">
+        <ui-icon name="chevron-left" size="sm" />
+      </button>
+      <select #month class="cal__sel" [attr.aria-label]="'dateField.month' | t" (change)="setView(view().y, +month.value)">
+        @for (name of monthNames; track $index) {
+          <option [value]="$index + 1" [selected]="$index + 1 === view().m">{{ name }}</option>
+        }
+      </select>
+      <select #year class="cal__sel cal__sel--year" [attr.aria-label]="'dateField.year' | t" (change)="setView(+year.value, view().m)">
+        @for (y of years(); track y) {
+          <option [value]="y" [selected]="y === view().y">{{ y }}</option>
+        }
+      </select>
+      <button type="button" class="cal__nav" [attr.aria-label]="'dateField.nextMonth' | t" (click)="shiftMonth(1)">
+        <ui-icon name="chevron-right" size="sm" />
+      </button>
+    </div>
+
+    <table class="cal__grid" role="grid" [attr.aria-label]="monthNames[view().m - 1] + ' ' + view().y">
+      <thead>
+        <tr>
+          @for (head of weekdayHeads; track $index) {
+            <th scope="col" [attr.abbr]="head.long">{{ head.short }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (week of weeks(); track $index) {
+          <tr>
+            @for (day of week; track day.iso) {
+              <td [attr.aria-selected]="day.iso === value()">
+                <button
+                  type="button"
+                  class="cal__day"
+                  [class.cal__day--out]="!day.inMonth"
+                  [class.cal__day--on]="day.iso === value()"
+                  [class.cal__day--today]="day.iso === today"
+                  [attr.data-iso]="day.iso"
+                  [attr.tabindex]="day.iso === focusIso() ? 0 : -1"
+                  [attr.aria-label]="fullLabel(day.iso)"
+                  [attr.aria-current]="day.iso === today ? 'date' : null"
+                  [attr.aria-disabled]="allowed(day.iso) ? null : 'true'"
+                  (click)="pick(day.iso)"
+                  (keydown)="onGridKey($event, day.iso)"
+                >
+                  {{ day.day }}
+                </button>
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <div class="cal__foot">
+      @if (allowed(today)) {
+        <button type="button" class="cal__link" (click)="pick(today)">{{ 'dateField.today' | t }}</button>
+      }
+      @if (!required() && value()) {
+        <button type="button" class="cal__link cal__link--quiet" (click)="clear()">{{ 'dateField.clear' | t }}</button>
+      }
+    </div>
+  }
+</div>

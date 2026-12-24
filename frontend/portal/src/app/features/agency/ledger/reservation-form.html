@@ -67,13 +67,13 @@
           <input uiInput id="lr-holder" name="holderName" [(ngModel)]="form.holderName" required maxlength="200" autocomplete="off" />
         </ui-field>
         <ui-field [label]="'ledger.form.bookedOn' | t" for="lr-booked" [hint]="hintFor('bookedOn')">
-          <input uiInput id="lr-booked" name="bookedOn" type="date" [(ngModel)]="form.bookedOn" required />
+          <ui-date-field inputId="lr-booked" name="bookedOn" [(ngModel)]="form.bookedOn" required />
         </ui-field>
         <ui-field [label]="'ledger.form.travelStart' | t" for="lr-start" [hint]="hintFor('travelStart')">
-          <input uiInput id="lr-start" name="travelStart" type="date" [(ngModel)]="form.travelStart" required />
+          <ui-date-field inputId="lr-start" name="travelStart" [(ngModel)]="form.travelStart" required />
         </ui-field>
         <ui-field [label]="'ledger.form.travelEnd' | t" for="lr-end" optional [hint]="hintFor('travelEnd')">
-          <input uiInput id="lr-end" name="travelEnd" type="date" [(ngModel)]="form.travelEnd" [min]="form.travelStart" />
+          <ui-date-field inputId="lr-end" name="travelEnd" [(ngModel)]="form.travelEnd" [min]="form.travelStart" />
         </ui-field>
         @if (!id()) {
           <ui-field [label]="'ledger.form.status' | t" for="lr-status">
