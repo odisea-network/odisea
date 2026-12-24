@@ -13,6 +13,7 @@ export { InputDirective } from './input/input.directive';
 export { Kpi } from './kpi/kpi';
 export { Markdown } from './markdown/markdown';
 export { Masked } from './masked/masked';
+export { Menu, MenuItem } from './menu/menu';
 export { NextStep } from './next-step/next-step';
 export { PageHeader } from './page-header/page-header';
 export type { Crumb } from './page-header/page-header';

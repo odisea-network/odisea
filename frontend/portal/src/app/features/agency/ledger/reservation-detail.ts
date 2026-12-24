@@ -12,8 +12,8 @@ import { OdDatePipe } from '../../../shared/pipes/date.pipe';
 import { MoneyPipe } from '../../../shared/pipes/money.pipe';
 import { TPipe } from '../../../shared/pipes/t.pipe';
 import {
-  Banner, ButtonDirective, Card, Crumb, DialogService, EmptyState, Field, Icon, InputDirective, PageHeader, Pill,
-  Sheet, Skeleton, Timeline, ToastService,
+  Banner, ButtonDirective, Card, Crumb, DialogService, EmptyState, Field, Icon, InputDirective, Menu, MenuItem, PageHeader,
+  Pill, Sheet, Skeleton, Timeline, ToastService,
 } from '../../../shared/ui';
 import { DateField } from '../../../shared/ui/date-field/date-field';
 import { MoneyField } from '../../../shared/ui/money-field/money-field';
@@ -43,6 +43,20 @@ export function statusActions(status: LedgerReservationStatus): StatusAction[] {
   }
 }
 
+export type DetailPrimary = 'payment' | 'commission' | 'confirm' | 'complete' | null;
+
+/**
+ * The one thing to do next: pay while money is owed, then collect the commission, then close the
+ * reservation. A cancelled or completed reservation has no primary action.
+ */
+export function detailPrimary(r: Pick<LedgerReservationDto, 'status' | 'outstanding' | 'commission'>): DetailPrimary {
+  if (r.status === 'Cancelled' || r.status === 'Completed') return null;
+  if (r.outstanding > 0) return 'payment';
+  const c = r.commission;
+  if (c !== null && c.expectedAmount !== null && c.expectedAmount > 0 && c.status !== 'Received') return 'commission';
+  return r.status === 'Draft' ? 'confirm' : 'complete';
+}
+
 /** The amount a new payment most likely is: what the first open instalment still needs, else everything owed. */
 export function suggestedPayment(r: Pick<LedgerReservationDto, 'installments' | 'outstanding'>): number {
   return r.installments.find(i => i.remainingAmount > 0)?.remainingAmount ?? r.outstanding;
@@ -52,8 +66,8 @@ export function suggestedPayment(r: Pick<LedgerReservationDto, 'installments' | 
   selector: 'app-ledger-reservation-detail',
   imports: [
     FormsModule, RouterLink, MoneyPipe, OdDatePipe, TPipe,
-    Banner, ButtonDirective, Card, DateField, EmptyState, Field, Icon, InputDirective, MoneyField, PageHeader, Pill, Sheet,
-    Skeleton, Timeline,
+    Banner, ButtonDirective, Card, DateField, EmptyState, Field, Icon, InputDirective, Menu, MenuItem, MoneyField, PageHeader,
+    Pill, Sheet, Skeleton, Timeline,
     LedgerDocuments, LedgerScheduleEditor,
   ],
   templateUrl: './reservation-detail.html',
@@ -84,6 +98,15 @@ export class LedgerReservationDetail {
   protected readonly reservation = computed(() => (this.loaded.hasValue() ? this.loaded.value() ?? null : null));
   protected readonly hasPayments = computed(() => (this.reservation()?.payments ?? []).some(p => !p.isVoided));
   protected readonly actions = computed(() => statusActions(this.reservation()?.status ?? 'Confirmed'));
+  protected readonly primary = computed(() => {
+    const r = this.reservation();
+    return r ? detailPrimary(r) : null;
+  });
+  protected readonly paidInFull = computed(() => {
+    const r = this.reservation();
+    return !!r && r.status !== 'Cancelled' && r.operatorTotal > 0 && r.outstanding === 0;
+  });
+  protected readonly confirmAction: StatusAction = { status: 'Confirmed', label: t('ledger.detail.markConfirmed') };
   protected readonly timeline = computed(() =>
     auditTimeline(this.history.hasValue() ? this.history.value() ?? [] : [], this.reservation()?.currency ?? 'EUR'));
 
@@ -216,6 +239,37 @@ export class LedgerReservationDetail {
       note = decision.reason;
     }
     if (await this.run(() => this.api.changeStatus(r.id, r.version, action.status, note))) {
+      this.toasts.show(t('ledger.detail.statusChanged'));
+    }
+  }
+
+  protected async markCommissionReceived(r: LedgerReservationDto): Promise<void> {
+    const expected = r.commission?.expectedAmount;
+    if (expected === null || expected === undefined) return;
+    const decision = await this.dialogs.confirm({
+      title: t('ledger.detail.markCommissionTitle', { reference: r.reference }),
+      message: t('ledger.detail.markCommissionMessage'),
+      confirmLabel: t('ledger.detail.markCommissionConfirm'),
+      facts: [
+        { label: t('ledger.detail.commissionExpected'), value: formatMoney(expected, r.currency) },
+        { label: t('ledger.detail.commissionReceived'), value: formatMoney(r.commission?.receivedAmount ?? 0, r.currency) },
+      ],
+    });
+    if (!decision) return;
+    if (await this.run(() => this.api.setCommissionReceived(r.id, r.version, expected))) {
+      this.receivedDraft = null;
+      this.toasts.show(t('ledger.detail.receivedSaved'));
+    }
+  }
+
+  protected async complete(r: LedgerReservationDto): Promise<void> {
+    const decision = await this.dialogs.confirm({
+      title: t('ledger.detail.completeTitle', { reference: r.reference }),
+      message: t('ledger.detail.completeMessage'),
+      confirmLabel: t('ledger.detail.markCompleted'),
+    });
+    if (!decision) return;
+    if (await this.run(() => this.api.changeStatus(r.id, r.version, 'Completed', null))) {
       this.toasts.show(t('ledger.detail.statusChanged'));
     }
   }
