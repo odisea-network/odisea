@@ -11,6 +11,52 @@
     @if (error(); as message) {
       <ui-banner tone="bad">{{ message }}</ui-banner>
     }
+    @if (conflict(); as c) {
+      <section class="conflict" [attr.aria-labelledby]="c.stale ? 'lr-conflict-title' : null">
+        @if (c.stale && conflictRows(); as rows) {
+          @if (rows.length > 0) {
+            <div role="alert">
+              <h2 class="conflict__title" id="lr-conflict-title"><ui-icon name="alert-triangle" />{{ 'ledger.form.conflictTitle' | t }}</h2>
+              <p class="small">{{ 'ledger.form.conflictText' | t }}</p>
+            </div>
+            <div class="tw">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th>{{ 'ledger.form.colField' | t }}</th>
+                    <th>{{ 'ledger.form.colTheirs' | t }}</th>
+                    <th>{{ 'ledger.form.colMine' | t }}</th>
+                    <th><span class="sr-only">{{ 'common.actions' | t }}</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of rows; track row.key) {
+                    <tr>
+                      <td><b>{{ row.label }}</b></td>
+                      <td>{{ row.theirs }}</td>
+                      <td>{{ row.mine }}</td>
+                      <td class="r"><button type="button" uiButton size="sm" (click)="takeTheirs(row.key)">{{ 'ledger.form.takeTheirs' | t }}</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (rows.length > 1) {
+              <div class="conflict__all"><button type="button" uiButton="ghost" size="sm" (click)="takeAllTheirs()">{{ 'ledger.form.takeAllTheirs' | t }}</button></div>
+            }
+          } @else {
+            <h2 class="conflict__title" id="lr-conflict-title"><ui-icon name="alert-triangle" />{{ 'ledger.form.conflictTitle' | t }}</h2>
+            <p class="small">{{ (c.differed ? 'ledger.form.conflictResolved' : 'ledger.form.conflictOther') | t }}</p>
+          }
+        }
+        @if (c.locked) {
+          <p class="small" role="status">{{ 'ledger.form.conflictLocked' | t: { fields: c.locked } }}</p>
+        }
+        @if (c.taken) {
+          <p class="small">{{ 'ledger.form.conflictTaken' | t: { fields: c.taken } }}</p>
+        }
+      </section>
+    }
 
     @if (!id() && importAvailable.value()) {
       <ui-card [title]="'ledger.import.title' | t">
