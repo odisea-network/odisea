@@ -86,7 +86,7 @@
         <input uiInput id="ag-country" name="country" [(ngModel)]="form.country" maxlength="2" placeholder="BG" />
       </ui-field>
       <ui-field [label]="'agencies.creditLimit' | t" for="ag-credit" [hint]="'agencies.creditLimitHint' | t">
-        <input uiInput id="ag-credit" name="creditLimit" type="number" min="0" step="100" class="m" [(ngModel)]="form.creditLimit" />
+        <ui-money-field inputId="ag-credit" name="creditLimit" currency="EUR" [min]="0" [(ngModel)]="form.creditLimit" required />
       </ui-field>
     </div>
     <ui-field [label]="'agencies.contactEmail' | t" for="ag-email" optional>

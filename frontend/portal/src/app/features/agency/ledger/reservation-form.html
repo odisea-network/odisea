@@ -95,7 +95,7 @@
       }
       <div class="grid">
         <ui-field [label]="'ledger.form.operatorTotal' | t" for="lr-total" [hint]="hintFor('operatorTotal', 'ledger.form.operatorTotalHint' | t)">
-          <input uiInput id="lr-total" name="operatorTotal" type="number" min="0" step="0.01" class="m"
+          <ui-money-field inputId="lr-total" name="operatorTotal" [currency]="form.currency" [min]="0"
             [(ngModel)]="form.operatorTotal" required [disabled]="priceLocked" />
         </ui-field>
         <ui-field [label]="'ledger.form.currency' | t" for="lr-currency" [hint]="hintFor('currency', hasPayments ? ('ledger.form.currencyLocked' | t) : null)">
@@ -106,7 +106,7 @@
           </select>
         </ui-field>
         <ui-field [label]="'ledger.form.customerSale' | t" for="lr-sale" optional [hint]="hintFor('customerSaleAmount', 'ledger.form.customerSaleHint' | t)">
-          <input uiInput id="lr-sale" name="customerSale" type="number" min="0" step="0.01" class="m" [(ngModel)]="form.customerSale" />
+          <ui-money-field inputId="lr-sale" name="customerSale" [currency]="form.currency" [min]="0" [(ngModel)]="form.customerSale" />
         </ui-field>
       </div>
       @if (needsReason) {
@@ -137,7 +137,7 @@
           </ui-field>
         } @else if (form.commissionType === 'Fixed') {
           <ui-field [label]="'ledger.form.commissionAmount' | t" for="lr-camount">
-            <input uiInput id="lr-camount" name="commissionAmount" type="number" min="0" step="0.01" class="m" [(ngModel)]="form.commissionAmount" />
+            <ui-money-field inputId="lr-camount" name="commissionAmount" [currency]="form.currency" [min]="0" [(ngModel)]="form.commissionAmount" />
           </ui-field>
         }
       </div>

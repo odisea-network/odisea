@@ -6,6 +6,7 @@ import { t } from '../../../core/i18n/i18n';
 import { TPipe } from '../../../shared/pipes/t.pipe';
 import { Banner, ButtonDirective, Icon, InputDirective } from '../../../shared/ui';
 import { DateField } from '../../../shared/ui/date-field/date-field';
+import { MoneyField } from '../../../shared/ui/money-field/money-field';
 import { MAX_INSTALLMENTS, ScheduleRow, scheduleDifference, scheduleTotal, scheduleValid, splitDeposit } from './ledger.model';
 
 const LABELS: LedgerInstallmentLabel[] = ['Deposit', 'Balance', 'Other'];
@@ -17,7 +18,7 @@ const LABELS: LedgerInstallmentLabel[] = ['Deposit', 'Balance', 'Other'];
  */
 @Component({
   selector: 'app-ledger-schedule-editor',
-  imports: [FormsModule, MoneyPipe, TPipe, Banner, ButtonDirective, DateField, Icon, InputDirective],
+  imports: [FormsModule, MoneyPipe, TPipe, Banner, ButtonDirective, DateField, Icon, InputDirective, MoneyField],
   templateUrl: './schedule-editor.html',
   styleUrl: './schedule-editor.scss',
 })

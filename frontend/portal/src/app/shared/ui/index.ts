@@ -32,5 +32,5 @@ export type { TimelineItem } from './timeline/timeline';
 export { ToastHost } from './toast/toast-host';
 export { ToastService } from './toast/toast.service';
 
-// Form controls that depend on @angular/forms (date-field) are imported from their own files, never
-// from here: through this barrel they pull the forms package into the initial bundle.
+// Form controls that depend on @angular/forms (date-field, money-field) are imported from their own
+// files, never from here: through this barrel they pull the forms package into the initial bundle.

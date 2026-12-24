@@ -101,7 +101,7 @@
           <form class="payform" (ngSubmit)="recordPayment()">
             <div class="payform__grid">
               <ui-field [label]="'adminBookingDetail.amount' | t" for="pay-amount" [hint]="'adminBookingDetail.amountHint' | t: { amount: (b.balanceDue | money: b.currency) }">
-                <input uiInput id="pay-amount" name="amount" type="number" step="0.01" min="0.01" class="m payform__amount" [(ngModel)]="paymentAmount" required />
+                <ui-money-field inputId="pay-amount" name="amount" size="lg" [currency]="b.currency" [min]="0.01" [(ngModel)]="paymentAmount" required />
               </ui-field>
               <ui-field [label]="'adminBookingDetail.currency' | t" for="pay-currency">
                 <input uiInput id="pay-currency" name="currency" [(ngModel)]="paymentCurrency" readonly />

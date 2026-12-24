@@ -1,0 +1,47 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.mf {
+  position: relative;
+
+  &__box {
+    text-align: right;
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  &__cur {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 13px;
+    color: var(--mute);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  &--lg &__box {
+    height: 48px;
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  &--lg &__cur {
+    font-size: 15px;
+  }
+
+  &--sm &__cur {
+    right: 10px;
+    font-size: 12px;
+  }
+
+  &__err {
+    display: block;
+    margin-top: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--bad);
+  }
+}

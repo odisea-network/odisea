@@ -17,6 +17,7 @@ import {
   Banner, ButtonDirective, Card, DialogService, EmptyState, Field, Icon, InputDirective, PageHeader, Pill,
   Sheet, Skeleton, TabOption, Tabs, ToastService,
 } from '../../shared/ui';
+import { MoneyField } from '../../shared/ui/money-field/money-field';
 import { agencyInitials } from './agencies';
 
 type Tab = 'overview' | 'users' | 'keys' | 'bookings';
@@ -61,7 +62,7 @@ const ROLE_LABELS: Record<string, string> = { AgencyAdmin: t('roles.agencyAdmin'
   selector: 'app-admin-agency-detail',
   imports: [
     FormsModule, RouterLink, MoneyPipe, OdDatePipe, OdDateTimePipe, TPipe,
-    Banner, ButtonDirective, Card, EmptyState, Field, Icon, InputDirective, PageHeader, Pill, Sheet, Skeleton,
+    Banner, ButtonDirective, Card, EmptyState, Field, Icon, InputDirective, MoneyField, PageHeader, Pill, Sheet, Skeleton,
     Tabs,
   ],
   templateUrl: './agency-detail.html',

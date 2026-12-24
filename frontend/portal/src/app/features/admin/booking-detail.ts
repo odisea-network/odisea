@@ -20,6 +20,7 @@ import {
   bookingStatusLabel,
 } from '../../shared/ui';
 import { DateField } from '../../shared/ui/date-field/date-field';
+import { MoneyField } from '../../shared/ui/money-field/money-field';
 import { operatorActions, parseBreakdown } from './booking-actions';
 import { VAT_TREATMENT_LABELS, documentKindLabel, vatTreatmentShort } from './document-labels';
 
@@ -43,8 +44,8 @@ interface NextAction {
   selector: 'app-admin-booking-detail',
   imports: [
     FormsModule, MoneyPipe, OdDatePipe, OdDateTimePipe, TPipe,
-    Banner, ButtonDirective, Card, DateField, Deadline, EmptyState, Field, Icon, InputDirective, Masked, NextStep,
-    PageHeader, Pill, Progress, Segmented, Sheet, Skeleton, StatusChip, Timeline,
+    Banner, ButtonDirective, Card, DateField, Deadline, EmptyState, Field, Icon, InputDirective, Masked, MoneyField,
+    NextStep, PageHeader, Pill, Progress, Segmented, Sheet, Skeleton, StatusChip, Timeline,
   ],
   templateUrl: './booking-detail.html',
   styleUrl: './booking-detail.scss',

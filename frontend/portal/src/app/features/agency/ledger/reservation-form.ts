@@ -15,6 +15,7 @@ import {
   ToastService,
 } from '../../../shared/ui';
 import { DateField } from '../../../shared/ui/date-field/date-field';
+import { MoneyField } from '../../../shared/ui/money-field/money-field';
 import { LedgerApi } from './ledger-api';
 import {
   CURRENCIES, ScheduleRow, isoToday, previewCommission, scheduleValid, toInstallments,
@@ -145,8 +146,8 @@ export function applyDraft(current: FormModel, rows: ScheduleRow[], draft: Ledge
   selector: 'app-ledger-reservation-form',
   imports: [
     FormsModule, RouterLink, MoneyPipe, TPipe,
-    Banner, ButtonDirective, Card, DateField, EmptyState, Field, Icon, InputDirective, PageHeader, Sheet, Skeleton,
-    LedgerScheduleEditor,
+    Banner, ButtonDirective, Card, DateField, EmptyState, Field, Icon, InputDirective, MoneyField, PageHeader, Sheet,
+    Skeleton, LedgerScheduleEditor,
   ],
   templateUrl: './reservation-form.html',
   styleUrl: './reservation-form.scss',

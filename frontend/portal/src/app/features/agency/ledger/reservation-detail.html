@@ -176,7 +176,7 @@
           </dl>
           <form class="received" (ngSubmit)="saveReceived(r)">
             <ui-field [label]="'ledger.detail.receivedAmount' | t" for="ld-received">
-              <input uiInput size="sm" id="ld-received" name="received" type="number" min="0" step="0.01" class="m"
+              <ui-money-field size="sm" inputId="ld-received" name="received" [currency]="r.currency" [min]="0"
                 [ngModel]="receivedDraft ?? c.receivedAmount" (ngModelChange)="receivedDraft = $event" />
             </ui-field>
             <button type="submit" uiButton size="sm" [disabled]="busy() || receivedDraft === null">{{ 'ledger.detail.saveReceived' | t }}</button>
@@ -211,8 +211,8 @@
       @if (paymentError(); as message) {
         <ui-banner tone="bad">{{ message }}</ui-banner>
       }
-      <ui-field [label]="('ledger.payment.amount' | t) + ' (' + r.currency + ')'" for="ld-amount">
-        <input uiInput id="ld-amount" name="amount" type="number" min="0.01" step="0.01" class="m" [(ngModel)]="payment.amount" required />
+      <ui-field [label]="'ledger.payment.amount' | t" for="ld-amount">
+        <ui-money-field inputId="ld-amount" name="amount" [currency]="r.currency" [min]="0.01" [(ngModel)]="payment.amount" required />
       </ui-field>
       @if (overpayBy(r) > 0) {
         <ui-banner tone="warn">{{ 'ledger.payment.overpayWarning' | t: { amount: (overpayBy(r) | money: r.currency) } }}</ui-banner>
