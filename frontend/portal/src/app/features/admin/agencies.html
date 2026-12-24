@@ -74,7 +74,7 @@
 }
 
 <ui-sheet [(open)]="createOpen" [title]="'agencies.createTitle' | t" [sub]="'agencies.createSub' | t">
-  <form id="create-agency" (ngSubmit)="create()">
+  <form id="create-agency" #createForm="ngForm" (ngSubmit)="createForm.valid && create()">
     @if (error(); as message) {
       <ui-banner tone="bad">{{ message }}</ui-banner>
     }
@@ -94,7 +94,7 @@
     </ui-field>
   </form>
   <button sheetActions type="button" uiButton (click)="createOpen.set(false)">{{ 'common.cancel' | t }}</button>
-  <button sheetActions type="submit" form="create-agency" uiButton="primary" [disabled]="busy() || !formValid()">
+  <button sheetActions type="submit" form="create-agency" uiButton="primary" [disabled]="busy() || !formValid() || createForm.invalid">
     {{ (busy() ? 'agencies.adding' : 'agencies.add') | t }}
   </button>
 </ui-sheet>

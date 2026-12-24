@@ -92,7 +92,7 @@
 </div>
 
 <ui-sheet [(open)]="sheetOpen" [title]="(editing() ? 'pricing.editTitle' : 'pricing.add') | t" [sub]="'pricing.sheetSub' | t">
-  <form id="rule-form" (ngSubmit)="save()">
+  <form id="rule-form" #ruleForm="ngForm" (ngSubmit)="ruleForm.valid && save()">
     <ui-field [label]="'pricing.name' | t" for="rl-name" [hint]="'pricing.nameHint' | t"><input uiInput id="rl-name" name="name" [(ngModel)]="form.name" required maxlength="200" [placeholder]="'pricing.namePlaceholder' | t" /></ui-field>
     <div class="two">
       <ui-field [label]="'pricing.kindLabel' | t" for="rl-kind">
@@ -150,5 +150,5 @@
     <button sheetActions type="button" uiButton="danger-quiet" class="delete" (click)="remove(rule)" [disabled]="busy()">{{ 'pricing.delete' | t }}</button>
   }
   <button sheetActions type="button" uiButton (click)="sheetOpen.set(false)">{{ 'common.cancel' | t }}</button>
-  <button sheetActions type="submit" form="rule-form" uiButton="primary" [disabled]="busy() || !formValid()">{{ (editing() ? 'common.save' : 'pricing.create') | t }}</button>
+  <button sheetActions type="submit" form="rule-form" uiButton="primary" [disabled]="busy() || !formValid() || ruleForm.invalid">{{ (editing() ? 'common.save' : 'pricing.create') | t }}</button>
 </ui-sheet>

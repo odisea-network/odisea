@@ -7,7 +7,7 @@
 } @else if (id() && !existing.hasValue()) {
   <ui-card><ui-skeleton [lines]="6" /></ui-card>
 } @else {
-  <form class="form" (ngSubmit)="submit()">
+  <form class="form" #mainForm="ngForm" (ngSubmit)="submit()">
     @if (error(); as message) {
       <ui-banner tone="bad">{{ message }}</ui-banner>
     }

@@ -1,5 +1,5 @@
-import { Component, computed, effect, inject, input, resource, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, computed, effect, inject, input, resource, signal, viewChild } from '@angular/core';
+import { FormsModule, NgForm } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
   CommissionBase, CommissionRequest, CommissionType, LedgerContractDraftDto, LedgerReservationDto, LedgerReservationStatus,
@@ -192,6 +192,9 @@ export class LedgerReservationForm {
   protected readonly loadedExisting = computed(() => (this.existing.hasValue() ? this.existing.value() : undefined));
   protected readonly operatorList = computed(() => (this.operators.hasValue() ? this.operators.value() ?? [] : []));
 
+  /** The main form: a field holding text the portal could not read keeps it invalid. */
+  private readonly mainForm = viewChild<NgForm>('mainForm');
+
   protected readonly operatorSheet = signal(false);
   protected operatorName = '';
   protected readonly operatorError = signal<string | null>(null);
@@ -235,7 +238,8 @@ export class LedgerReservationForm {
     return !!f.operatorId && !!f.reference.trim() && !!f.holderName.trim() && !!f.bookedOn && !!f.travelStart
       && f.operatorTotal !== null && f.operatorTotal >= 0
       && (!this.needsReason || !!f.reason.trim())
-      && (this.id() !== undefined || scheduleValid(this.rows()));
+      && (this.id() !== undefined || scheduleValid(this.rows()))
+      && !this.mainForm()?.invalid;
   }
 
   /** An archived operator is not offered for new bookings but must still show on its old ones. */

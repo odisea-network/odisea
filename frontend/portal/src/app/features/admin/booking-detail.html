@@ -98,7 +98,7 @@
         }
 
         @if (payOpen() && actions()?.recordPayment) {
-          <form class="payform" (ngSubmit)="recordPayment()">
+          <form class="payform" #payForm="ngForm" (ngSubmit)="payForm.valid && recordPayment()">
             <div class="payform__grid">
               <ui-field [label]="'adminBookingDetail.amount' | t" for="pay-amount" [hint]="'adminBookingDetail.amountHint' | t: { amount: (b.balanceDue | money: b.currency) }">
                 <ui-money-field inputId="pay-amount" name="amount" size="lg" [currency]="b.currency" [min]="0.01" [(ngModel)]="paymentAmount" required />
@@ -127,7 +127,7 @@
             }
             <div class="row payform__actions">
               <button type="button" uiButton (click)="payOpen.set(false)">{{ 'common.cancel' | t }}</button>
-              <button type="submit" uiButton="primary" [disabled]="busy() || paymentAmount <= 0">
+              <button type="submit" uiButton="primary" [disabled]="busy() || paymentAmount <= 0 || payForm.invalid">
                 {{ 'adminBookingDetail.recordAmount' | t: { amount: (paymentAmount | money: paymentCurrency) } }}
               </button>
             </div>
